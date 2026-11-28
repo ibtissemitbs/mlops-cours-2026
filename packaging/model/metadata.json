@@ -2,8 +2,8 @@
   "dataset": "ai4i-predictive-maintenance",
   "model_name": "scoring-model",
   "model_alias": "champion",
-  "model_version": "17",
-  "run_id": "f0972f00b997470794d918082118589f",
+  "model_version": "18",
+  "run_id": "2040628d39c246e38e7d7bcad9d42ba3",
   "target": "Machine failure",
   "positive_class": "1",
   "threshold": 0.1667,
@@ -21,6 +21,6 @@
     ]
   },
   "onnx_opset": 17,
-  "onnx_sha256": "899cd831afe7901c6f23771549a5fd16580a965425059c329e7127bfcff42040",
-  "exported_at": "2026-11-16T22:04:15+00:00"
+  "onnx_sha256": "f34f6d123155f6f8fffa999e9103e50b61b001524bd572849e0958efd9fcc2c5",
+  "exported_at": "2026-11-28T22:47:00+00:00"
 }
