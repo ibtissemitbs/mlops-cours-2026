@@ -244,15 +244,9 @@ GROUP_PREDICTIONS = Counter(
     registry=REGISTRY,
 )
 
-SENSITIVE = [
-    attribute
-    for attribute in cfg.sensitive
-    if attribute.column in cfg.features
-]
+SENSITIVE = [attribute for attribute in cfg.sensitive if attribute.column in cfg.features]
 MAX_GROUPS = int(os.getenv("MAX_GROUPS_PER_ATTRIBUTE", "20"))
-_known_groups: dict[str, set[str]] = {
-    attribute.column: set() for attribute in SENSITIVE
-}
+_known_groups: dict[str, set[str]] = {attribute.column: set() for attribute in SENSITIVE}
 
 
 def group_of(attribute, value: Any) -> str:
@@ -270,10 +264,7 @@ def group_of(attribute, value: Any) -> str:
         if attribute.labels:
             group = attribute.labels[index]
         else:
-            group = (
-                f"[{attribute.bins[index]}, "
-                f"{attribute.bins[index + 1]})"
-            )
+            group = f"[{attribute.bins[index]}, {attribute.bins[index + 1]})"
 
     known = _known_groups[attribute.column]
     if group not in known and len(known) >= MAX_GROUPS:
@@ -284,9 +275,7 @@ def group_of(attribute, value: Any) -> str:
 
 
 # Journal JSON des prédictions, utilisé par Loki et le job de dérive.
-LOG_PREDICTIONS = os.getenv("LOG_PREDICTIONS", "true").lower() in (
-    "1", "true", "yes"
-)
+LOG_PREDICTIONS = os.getenv("LOG_PREDICTIONS", "true").lower() in ("1", "true", "yes")
 
 prediction_log = logging.getLogger("scoring.predictions")
 if not prediction_log.handlers:
@@ -307,9 +296,7 @@ def observe(
     for outcome in (0, 1):
         count = decisions.count(outcome)
         if count:
-            PREDICTIONS.labels(
-                MODEL_NAME, MODEL_VERSION, str(outcome)
-            ).inc(count)
+            PREDICTIONS.labels(MODEL_NAME, MODEL_VERSION, str(outcome)).inc(count)
 
     for probability in probabilities:
         SCORES.observe(float(probability))
@@ -323,9 +310,7 @@ def observe(
             ).inc()
 
     if LOG_PREDICTIONS:
-        for row, probability, decision in zip(
-            rows, probabilities, decisions, strict=True
-        ):
+        for row, probability, decision in zip(rows, probabilities, decisions, strict=True):
             prediction_log.info(
                 json.dumps(
                     {
@@ -347,10 +332,7 @@ def predict(request: PredictRequest):
     with LATENCY.time():
         rows = [instance.model_dump() for instance in request.instances]
         probabilities = score(rows)
-        decisions = [
-            int(probability >= THRESHOLD)
-            for probability in probabilities
-        ]
+        decisions = [int(probability >= THRESHOLD) for probability in probabilities]
         observe(rows, probabilities, decisions)
 
         return PredictResponse(
@@ -362,8 +344,6 @@ def predict(request: PredictRequest):
                     probability=float(probability),
                     prediction=decision,
                 )
-                for probability, decision in zip(
-                    probabilities, decisions, strict=True
-                )
+                for probability, decision in zip(probabilities, decisions, strict=True)
             ],
         )
