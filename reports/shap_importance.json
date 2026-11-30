@@ -1,0 +1,15 @@
+{
+  "model_version": "18",
+  "decision_threshold": 0.1667,
+  "sample_size": 300,
+  "output_space": "log-odds",
+  "importance": {
+    "Air temperature [K]": 0.41938217957437707,
+    "Process temperature [K]": 0.19202144454544395,
+    "Rotational speed [rpm]": 0.3067840839526488,
+    "Torque [Nm]": 0.4052095058791556,
+    "Tool wear [min]": 0.4055268481813778,
+    "Type": 0.014318349421567013
+  },
+  "sensitive_ranks": {}
+}

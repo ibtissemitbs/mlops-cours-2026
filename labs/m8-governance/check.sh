@@ -113,6 +113,12 @@ from src.train import TEST_CSV
 
 cfg = load_config()
 report = json.load(open("reports/fairness_baseline.json"))
+if not cfg.sensitive:
+    assert report["status"] == "not_applicable"
+    assert report["reason"].strip()
+    assert report["attributes"] == {}
+    print("Équité : non applicable, justification présente.")
+    raise SystemExit(0)
 expected = cfg.sensitive_frame(pd.read_csv(TEST_CSV))
 assert cfg.sensitive, "aucun attribut sensible dans dataset.yaml"
 for attr, col in zip(cfg.sensitive, expected.columns, strict=True):
@@ -149,6 +155,16 @@ from src.dataset_config import load_config
 
 cfg = load_config()
 report = json.load(open("reports/fairness_mitigated.json"))
+if not cfg.sensitive:
+    baseline = json.load(open("reports/fairness_baseline.json"))
+    assert report["status"] == "not_applicable"
+    assert report["mitigation_reason"].strip()
+    assert report["attributes"] == {}
+    assert report["strategies"] == {}
+    assert report["model_version"] == baseline["model_version"]
+    assert report["decision_threshold"] == baseline["decision_threshold"]
+    print("Atténuation : non applicable, justification présente.")
+    raise SystemExit(0)
 needed = {"champion", "sans_attribut", "threshold_optimizer_cout", "exponentiated_gradient"}
 for attr in cfg.sensitive:
     entry = report["attributes"][attr.column]

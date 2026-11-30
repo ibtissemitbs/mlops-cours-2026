@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: scoring-sa
+  namespace: scoring
+  labels:
+    app.kubernetes.io/part-of: scoring
+automountServiceAccountToken: false
+secrets:
+  - name: s3-credentials
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: scoring-reader
+  namespace: scoring
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+    resourceNames: ["s3-credentials"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: scoring-reader-binding
+  namespace: scoring
+subjects:
+  - kind: ServiceAccount
+    name: scoring-sa
+    namespace: scoring
+roleRef:
+  kind: Role
+  name: scoring-reader
+  apiGroup: rbac.authorization.k8s.io

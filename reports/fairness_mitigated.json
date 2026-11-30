@@ -1,0 +1,11 @@
+{
+  "status": "not_applicable",
+  "reason": "dataset.yaml ne définit aucun attribut sensible personnel. Les données AI4I décrivent des machines. Aucune conclusion d'équité entre groupes humains n'est établie.",
+  "model_name": "scoring-model",
+  "model_version": "18",
+  "run_id": "2040628d39c246e38e7d7bcad9d42ba3",
+  "decision_threshold": 0.1667,
+  "attributes": {},
+  "strategies": {},
+  "mitigation_reason": "Sans attribut sensible défini, les écarts entre groupes humains et les atténuations Fairlearn associées ne sont pas évaluables. Aucun gain d'équité n'est revendiqué. Le retrait de Type ou son utilisation comme groupe industriel constituerait une étude distincte, pas un audit de discrimination humaine."
+}
