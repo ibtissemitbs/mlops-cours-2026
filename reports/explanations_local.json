@@ -1,0 +1,46 @@
+{
+  "model_version": "18",
+  "decision_threshold": 0.1667,
+  "output_space": "log-odds",
+  "cases": [
+    {
+      "test_row": 1189,
+      "probability": 0.9994048575464921,
+      "prediction": 1,
+      "contributions": {
+        "Torque [Nm]": 11.858730540911568,
+        "Rotational speed [rpm]": 1.2996284012115233,
+        "Air temperature [K]": -0.23140862111122293,
+        "Tool wear [min]": -0.20947758464821475,
+        "Process temperature [K]": 0.06588139620329884,
+        "Type": -0.051683170874273786
+      }
+    },
+    {
+      "test_row": 1745,
+      "probability": 0.9980959991375855,
+      "prediction": 1,
+      "contributions": {
+        "Torque [Nm]": 8.78092133687838,
+        "Air temperature [K]": 1.6692592493629432,
+        "Tool wear [min]": 0.8416098015084595,
+        "Rotational speed [rpm]": 0.7455261266243127,
+        "Type": -0.3749768805403522,
+        "Process temperature [K]": -0.09489104204587157
+      }
+    },
+    {
+      "test_row": 1225,
+      "probability": 0.9960782005256364,
+      "prediction": 1,
+      "contributions": {
+        "Torque [Nm]": 8.508118473951335,
+        "Tool wear [min]": 2.362596377639971,
+        "Air temperature [K]": -0.48717030514476173,
+        "Type": 0.279001254702687,
+        "Process temperature [K]": 0.21123451173309477,
+        "Rotational speed [rpm]": -0.03094862395005725
+      }
+    }
+  ]
+}

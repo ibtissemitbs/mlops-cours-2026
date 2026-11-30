@@ -1,0 +1,18 @@
+{
+  "model_version": "18",
+  "decision_threshold": 0.1667,
+  "train_rows": 6400,
+  "test_rows": 2000,
+  "actual_failures": 68,
+  "predicted_failure_rate": 0.0435,
+  "confusion_matrix": {
+    "TN": 1899,
+    "FP": 33,
+    "FN": 14,
+    "TP": 54
+  },
+  "business_cost": 103,
+  "baseline_no_failure_cost": 340,
+  "baseline_all_failure_cost": 1932,
+  "cost_note": "Coûts pédagogiques : FN=5, FP=1 ; pas des montants financiers."
+}
