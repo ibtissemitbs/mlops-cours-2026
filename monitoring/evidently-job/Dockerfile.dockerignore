@@ -1,0 +1,9 @@
+*
+!dataset.yaml
+!src/
+!src/__init__.py
+!src/dataset_config.py
+!monitoring/
+!monitoring/evidently-job/
+!monitoring/evidently-job/requirements.txt
+!monitoring/evidently-job/calc_drift.py

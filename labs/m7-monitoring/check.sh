@@ -107,8 +107,8 @@ dashboards_ok() {
   local cm
   cm=$(k get configmap -n "$MON_NS" -l grafana_dashboard=1 -o name | grep scoring) || return 1
   [ -n "$cm" ] &&
-    k exec -n "$MON_NS" deploy/kube-prom-stack-grafana -c grafana -- \
-      test -f /tmp/dashboards/scoring-overview.json
+    k exec -n "$MON_NS" deploy/kube-prom-stack-grafana -c grafana-sc-dashboard -- \
+      python -c 'from pathlib import Path; assert Path("/tmp/dashboards/scoring-overview.json").is_file()'
 }
 rules_ok() {
   k get --raw "${PROM}/api/v1/rules?type=alert" | py -c '

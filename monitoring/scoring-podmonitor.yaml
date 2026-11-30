@@ -1,0 +1,26 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: scoring-api
+  namespace: monitoring
+  labels:
+    release: kube-prom-stack
+spec:
+  namespaceSelector:
+    matchNames:
+      - scoring
+      - scoring-staging
+  selector:
+    matchLabels:
+      serving.kserve.io/inferenceservice: scoring-model
+  podMetricsEndpoints:
+    - portNumber: 8000
+      path: /metrics
+      interval: 15s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_pod_label_serving_knative_dev_revision
+          targetLabel: revision
+        - sourceLabels:
+            - __meta_kubernetes_pod_label_serving_kserve_io_inferenceservice
+          targetLabel: isvc

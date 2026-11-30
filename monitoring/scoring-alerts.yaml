@@ -1,0 +1,178 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: scoring-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prom-stack
+spec:
+  groups:
+    - name: scoring.rules
+      interval: 30s
+      rules:
+        - record: scoring:predict_requests:rate5m
+          expr: |
+            sum by (namespace) (
+              rate(http_requests_total{isvc="scoring-model",handler="/predict"}[5m])
+            )
+
+        - record: scoring:predict_errors:ratio_rate5m
+          expr: |
+            sum by (namespace) (
+              rate(http_requests_total{isvc="scoring-model",handler="/predict",code=~"5.."}[5m])
+            )
+            / sum by (namespace) (
+              rate(http_requests_total{isvc="scoring-model",handler="/predict"}[5m])
+            )
+
+        - record: scoring:predict_errors:ratio_rate30m
+          expr: |
+            sum by (namespace) (
+              rate(http_requests_total{isvc="scoring-model",handler="/predict",code=~"5.."}[30m])
+            )
+            / sum by (namespace) (
+              rate(http_requests_total{isvc="scoring-model",handler="/predict"}[30m])
+            )
+
+        - record: scoring:predict_errors:ratio_rate1h
+          expr: |
+            sum by (namespace) (
+              rate(http_requests_total{isvc="scoring-model",handler="/predict",code=~"5.."}[1h])
+            )
+            / sum by (namespace) (
+              rate(http_requests_total{isvc="scoring-model",handler="/predict"}[1h])
+            )
+
+        - record: scoring:predict_errors:ratio_rate6h
+          expr: |
+            sum by (namespace) (
+              rate(http_requests_total{isvc="scoring-model",handler="/predict",code=~"5.."}[6h])
+            )
+            / sum by (namespace) (
+              rate(http_requests_total{isvc="scoring-model",handler="/predict"}[6h])
+            )
+
+        - record: scoring:latency_p95:5m
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (namespace, le) (
+                rate(ml_inference_latency_seconds_bucket{isvc="scoring-model"}[5m])
+              )
+            )
+
+        - record: scoring:positive_rate:ratio_rate5m
+          expr: |
+            sum by (namespace) (
+              rate(ml_predictions_total{isvc="scoring-model",outcome="1"}[5m])
+            )
+            / sum by (namespace) (
+              rate(ml_predictions_total{isvc="scoring-model"}[5m])
+            )
+
+        - record: scoring:positive_rate:ratio_rate6h
+          expr: |
+            sum by (namespace) (
+              rate(ml_predictions_total{isvc="scoring-model",outcome="1"}[6h])
+            )
+            / sum by (namespace) (
+              rate(ml_predictions_total{isvc="scoring-model"}[6h])
+            )
+
+    - name: scoring.alerts
+      interval: 30s
+      rules:
+        - alert: ScoringHighLatency
+          expr: scoring:latency_p95:5m{namespace="scoring"} > 0.2
+          for: 5m
+          labels:
+            severity: warning
+            team: ml-platform
+          annotations:
+            summary: "Scoring : latence P95 > 200 ms"
+            description: "P95 estimée : {{ $value | humanizeDuration }}."
+            runbook: "monitoring/runbooks.md#scoringhighlatency"
+
+        - alert: ScoringErrorBudgetBurn
+          expr: |
+            (
+              scoring:predict_errors:ratio_rate1h{namespace="scoring"} > (14.4 * 0.005)
+              and
+              scoring:predict_errors:ratio_rate5m{namespace="scoring"} > (14.4 * 0.005)
+            )
+            or
+            (
+              scoring:predict_errors:ratio_rate6h{namespace="scoring"} > (6 * 0.005)
+              and
+              scoring:predict_errors:ratio_rate30m{namespace="scoring"} > (6 * 0.005)
+            )
+          for: 2m
+          labels:
+            severity: critical
+            team: ml-platform
+          annotations:
+            summary: "Scoring : consommation excessive du budget d'erreur"
+            description: "{{ $value | humanizePercentage }} des requêtes en erreur 5xx."
+            runbook: "monitoring/runbooks.md#scoringerrorbudgetburn"
+
+        - alert: ScoringDataDrift
+          expr: |
+            (ml_drift_detected{model="scoring-model"} == 1)
+            * on (model) group_left ()
+            ml_drift_share{model="scoring-model"}
+          for: 5m
+          labels:
+            severity: warning
+            team: ml-platform
+            ct_trigger: "true"
+          annotations:
+            summary: "Dérive sur {{ $labels.feature }}"
+            description: "{{ $value | humanizePercentage }} des variables en dérive."
+            drift_share: "{{ $value }}"
+            runbook: "monitoring/runbooks.md#scoringdatadrift"
+
+        - alert: ScoringPositiveRateShift
+          expr: |
+            (
+              abs(
+                scoring:positive_rate:ratio_rate5m{namespace="scoring"}
+                - scoring:positive_rate:ratio_rate6h{namespace="scoring"}
+              ) > 0.10
+            )
+            and scoring:predict_requests:rate5m{namespace="scoring"} > 0.1
+          for: 5m
+          labels:
+            severity: warning
+            team: ml-platform
+          annotations:
+            summary: "Scoring : taux de pannes prédites inhabituel"
+            description: "Écart de {{ $value | humanizePercentage }} avec les 6 dernières heures."
+            runbook: "monitoring/runbooks.md#scoringpositiverateshift"
+
+        - alert: ScoringNoReplicaAvailable
+          expr: |
+            (
+              sum(kube_deployment_status_replicas_available{
+                namespace="scoring",
+                deployment=~"scoring-model-predictor-.*"
+              }) or vector(0)
+            ) < 1
+          for: 2m
+          labels:
+            severity: critical
+            team: ml-platform
+          annotations:
+            summary: "Aucun pod de scoring disponible en production"
+            description: "Aucune révision ne dispose d'un pod prêt."
+            runbook: "monitoring/runbooks.md#scoringnoreplicaavailable"
+
+        - alert: ScoringDriftJobStale
+          expr: time() - max(push_time_seconds{job="scoring-drift"}) > 2700
+          for: 5m
+          labels:
+            severity: warning
+            team: ml-platform
+          annotations:
+            summary: "Aucune publication du job de dérive depuis 45 min"
+            description: "Dernière publication il y a {{ $value | humanizeDuration }}."
+            runbook: "monitoring/runbooks.md#scoringdriftjobstale"
