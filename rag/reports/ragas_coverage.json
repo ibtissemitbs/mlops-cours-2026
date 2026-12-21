@@ -1,0 +1,18 @@
+{
+  "faithfulness": {
+    "valid": 5,
+    "total": 5
+  },
+  "answer_relevancy": {
+    "valid": 5,
+    "total": 5
+  },
+  "context_precision": {
+    "valid": 5,
+    "total": 5
+  },
+  "context_recall": {
+    "valid": 5,
+    "total": 5
+  }
+}

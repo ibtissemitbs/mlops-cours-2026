@@ -1,0 +1,13 @@
+{
+  "project": "rag-mlops",
+  "rag_requests": 3,
+  "llm_calls": 3,
+  "tokens_in": 2327,
+  "tokens_out": 267,
+  "cost_equiv_usd": 0.000509,
+  "cost_note": "Simulation API ; hors coût matériel et électricité.",
+  "price_in_per_million": 0.15,
+  "price_out_per_million": 0.6,
+  "latency_p50_s": 51.78,
+  "latency_p95_s": 63.65
+}
