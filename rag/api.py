@@ -1,0 +1,74 @@
+"""API du RAG avec filtres de sécurité et métriques Prometheus."""
+
+import time
+
+from fastapi import FastAPI
+from fastapi.responses import Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Histogram,
+    generate_latest,
+)
+from pydantic import BaseModel, Field
+
+from config import COLLECTION, LLM_MODEL
+from guardrails import safe_query
+from rag import describe_source, vstore
+
+app = FastAPI(title="RAG MLOps", version="1.0.0")
+
+REQUESTS = Counter("rag_requests", "Requêtes RAG", ["status"])
+LATENCY = Histogram(
+    "rag_request_duration_seconds",
+    "Durée des requêtes RAG en secondes",
+    buckets=(0.5, 1, 2, 5, 10, 20, 30, 60, 120),
+)
+TOKENS = Counter("rag_llm_tokens", "Tokens consommés", ["direction"])
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=1)
+
+
+@app.get("/health")
+def health():
+    points = vstore.client.count(collection_name=COLLECTION).count
+    return {
+        "status": "ok",
+        "model": LLM_MODEL,
+        "collection": COLLECTION,
+        "points": points,
+    }
+
+
+@app.post("/ask")
+def ask(body: Question):
+    start = time.perf_counter()
+    try:
+        result = safe_query(body.question)
+        REQUESTS.labels(status="blocked" if result["blocked"] else "ok").inc()
+
+        usage = getattr(result.get("message"), "usage_metadata", None) or {}
+        TOKENS.labels(direction="input").inc(usage.get("input_tokens") or 0)
+        TOKENS.labels(direction="output").inc(usage.get("output_tokens") or 0)
+
+        return {
+            "answer": result["result"],
+            "blocked": result["blocked"],
+            "sources": [describe_source(doc) for doc in result["source_documents"]],
+            "latency_s": round(time.perf_counter() - start, 2),
+        }
+    except Exception:
+        REQUESTS.labels(status="error").inc()
+        raise
+    finally:
+        LATENCY.observe(time.perf_counter() - start)
+
+
+@app.get("/metrics")
+def metrics():
+    return Response(
+        content=generate_latest(),
+        headers={"Content-Type": CONTENT_TYPE_LATEST},
+    )
