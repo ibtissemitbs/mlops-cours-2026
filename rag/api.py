@@ -12,8 +12,12 @@ from prometheus_client import (
 )
 from pydantic import BaseModel, Field
 
+from assistant_api import router as assistant_router
 from config import COLLECTION, LLM_MODEL
 from guardrails import safe_query
+from maintenance_api import router as maintenance_router
+from maintenance_assistant import router as maintenance_assistant_router
+from operations_api import router as operations_router
 from rag import describe_source, vstore
 
 app = FastAPI(title="RAG MLOps", version="1.0.0")
@@ -72,3 +76,32 @@ def metrics():
         content=generate_latest(),
         headers={"Content-Type": CONTENT_TYPE_LATEST},
     )
+
+
+app.include_router(operations_router)
+
+app.include_router(assistant_router)
+
+
+@app.get("/", include_in_schema=False)
+def platform_home():
+    from pathlib import Path
+
+    from fastapi.responses import FileResponse
+
+    return FileResponse(Path(__file__).resolve().parent / "frontend" / "index.html")
+
+
+app.include_router(maintenance_router)
+
+
+@app.get("/dashboard", include_in_schema=False)
+def maintenance_dashboard():
+    from pathlib import Path
+
+    from fastapi.responses import FileResponse
+
+    return FileResponse(Path(__file__).resolve().parent / "frontend" / "dashboard.html")
+
+
+app.include_router(maintenance_assistant_router)

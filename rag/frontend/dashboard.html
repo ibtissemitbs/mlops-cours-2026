@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maintenance AI · Supervision</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#e5edf7;background:#0a101c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0}
+main{padding:20px;max-width:1920px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px}
+h1{font-size:25px;margin:4px 0}
+h2{font-size:16px;margin:0 0 14px}
+small,.muted{color:#9cacc4}
+.brand{color:#5eead4;font-size:11px;font-weight:750;letter-spacing:2px}
+.badge{display:inline-block;padding:6px 10px;background:#193735;color:#86efcf;
+border-radius:8px;font-size:12px}
+#connection{font-size:12px;max-width:450px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:18px 0}
+.card,.panel{background:#121d2e;border:1px solid #26344b;border-radius:12px}
+.card{padding:15px}
+.card span{display:block;font-size:12px;color:#9cacc4}
+.card strong{display:block;font-size:28px;margin-top:6px}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+.center{display:grid;gap:14px;min-width:0}
+.panel{padding:18px;min-width:0}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}
+th,td{padding:10px 9px;text-align:left;border-bottom:1px solid #253248}
+th{color:#9cacc4;font-weight:500}
+tr.selected{background:#1d3844}
+.machine-button{border:0;padding:0;background:none;color:#75e5d1;
+font:inherit;font-weight:700;cursor:pointer}
+.pill{padding:4px 7px;border-radius:6px;background:#223149}
+.running{color:#86efcf}.failed{color:#fda4af}.maintenance{color:#fcd48b}
+.warning{color:#fcd48b}.danger{color:#fda4af}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+select{padding:6px;border:1px solid #34435b;border-radius:6px;background:#162238;
+max-width:65%;font:inherit;font-size:11px}
+.chart{width:100%;height:180px;display:block}
+.chart-note{font-size:11px;color:#9cacc4;margin:5px 0 0}
+.sidebar{display:flex;flex-direction:column;gap:14px;min-width:0}
+#machine-details{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:12px}
+#machine-details small{display:block;margin-bottom:4px}
+.event{padding:10px 0;border-bottom:1px solid #253248;font-size:12px;line-height:1.5}
+.event small{display:block}
+#events{max-height:245px;overflow:auto}
+#tool-links{display:flex;flex-wrap:wrap;gap:8px}
+#tool-links a{color:#84daca;text-decoration:none;font-size:12px}
+footer{font-size:11px;color:#9cacc4;margin-top:14px;line-height:1.6}
+a{color:#84daca}
+@media(min-width:1200px) and (min-height:850px){
+ main{height:100dvh;display:flex;flex-direction:column}
+ .workspace{flex:1;min-height:0}
+ .center{grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}
+ .center>.panel,.charts>.panel{min-height:0;display:flex;flex-direction:column}
+ .scroll{flex:1;min-height:0}
+ .chart{flex:1;min-height:100px}
+ .sidebar{overflow:auto}
+}
+@media(max-width:1000px){
+ .workspace{grid-template-columns:1fr}
+ .sidebar{display:grid;grid-template-columns:1fr 1fr}
+ .kpis{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:650px){
+ main{padding:12px}
+ header{align-items:flex-start;flex-direction:column}
+ .kpis{grid-template-columns:repeat(2,1fr)}
+ .charts,.sidebar{grid-template-columns:1fr}
+}
+</style>
+
+<style id="dashboard-fit">
+@media (min-width: 1150px) and (min-height: 650px) {
+  main {
+    height: 100dvh;
+    max-width: none;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+  }
+  header { flex-shrink: 0; }
+  h1 { font-size: 23px; }
+  #connection { margin: 6px 0; }
+  .kpis {
+    flex-shrink: 0;
+    margin: 12px 0;
+    gap: 10px;
+  }
+  .card { padding: 10px 14px; }
+  .card strong { font-size: 25px; margin-top: 3px; }
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) 290px;
+    gap: 12px;
+  }
+  .center {
+    min-height: 0;
+    grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .center > .panel,
+  .charts > .panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .panel { padding: 14px; }
+  h2 { margin-bottom: 10px; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; }
+  th, td { padding: 7px 8px; }
+  .charts { min-height: 0; gap: 12px; }
+  .chart { flex: 1; height: auto; min-height: 0; }
+  .chart-note { flex-shrink: 0; }
+  .sidebar {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    overflow: auto;
+  }
+  .sidebar > .panel:nth-child(2) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  #events {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+  }
+  #machine-details { gap: 8px; }
+  footer { flex-shrink: 0; margin-top: 8px; }
+}
+</style>
+
+</head>
+<body>
+<main>
+<header>
+<div>
+<div class="brand">MAINTENANCE AI / SUPERVISION</div>
+<h1>État du parc de machines</h1>
+<small>Mesures et événements simulés · Prédictions du modèle déployé</small>
+</div>
+<div><span class="badge">DÉMONSTRATION SIMULÉE</span>
+<p id="connection" role="status">Connexion aux données…</p></div>
+</header>
+
+<section class="kpis" aria-label="Indicateurs du parc">
+<div class="card"><span>Machines suivies</span><strong id="total">—</strong></div>
+<div class="card"><span>En fonctionnement simulé</span><strong id="running">—</strong></div>
+<div class="card"><span>Scores récents ≥ seuil</span><strong id="risk">—</strong></div>
+<div class="card"><span>En panne simulée</span><strong id="failures">—</strong></div>
+<div class="card"><span>En maintenance simulée</span><strong id="maintenance">—</strong></div>
+</section>
+
+<div class="workspace">
+<div class="center">
+<section class="panel">
+<h2>Parc simulé <small>· sélectionnez une machine</small></h2>
+<div class="scroll">
+<table>
+<thead><tr>
+<th>Machine</th><th>État simulé</th><th>Score de panne</th><th>Seuil</th>
+<th>Temp. processus</th><th>Couple</th><th>Usure</th><th>Fraîcheur</th>
+</tr></thead>
+<tbody id="machines"></tbody>
+</table>
+</div>
+<p class="chart-note" id="coverage">Chargement…</p>
+</section>
+
+<div class="charts">
+<section class="panel">
+<h2 id="risk-title">Historique du score</h2>
+<svg id="risk-chart" class="chart" viewBox="0 0 560 190"
+role="img" aria-label="Historique du score de panne"></svg>
+<p class="chart-note">Score du modèle et seuil pointillé · Les interruptions restent visibles.</p>
+<p class="chart-note" id="history-period"></p>
+</section>
+<section class="panel">
+<div class="chart-head">
+<h2 id="sensor-title">Mesures</h2>
+<select id="sensor" aria-label="Mesure à afficher">
+<option>Torque [Nm]</option>
+<option>Tool wear [min]</option>
+<option>Process temperature [K]</option>
+<option>Air temperature [K]</option>
+<option>Rotational speed [rpm]</option>
+</select>
+</div>
+<svg id="sensor-chart" class="chart" viewBox="0 0 560 190"
+role="img" aria-label="Historique des mesures simulées"></svg>
+<p class="chart-note">Mesures du simulateur · Échelle et unité propres à la variable.</p>
+</section>
+</div>
+</div>
+
+<aside class="sidebar">
+<section class="panel">
+<h2 id="selected-title">Machine M001</h2>
+<div id="machine-details"></div>
+</section>
+<section class="panel">
+<h2>Événements du scénario</h2>
+<div id="events"></div>
+</section>
+<section class="panel">
+<h2>Suivi technique</h2>
+<p class="chart-note">La connexion de l’assistant aux données du parc sera ajoutée ensuite.</p>
+
+<div id="tool-links"></div>
+</section>
+</aside>
+</div>
+<footer>
+Source : base du simulateur · Actualisation toutes les 5 secondes.
+Les pannes simulées et les scores prédits sont indépendants.
+Un score n’indique pas une certitude de panne.
+</footer>
+</main>
+
+<script>
+const el = id => document.getElementById(id);
+const stateLabels = {
+  running:"En fonctionnement", failed:"Panne simulée", maintenance:"Maintenance"
+};
+const eventLabels = {
+  simulation_started:"Simulation démarrée",
+  simulated_failed:"Panne simulée",
+  simulated_maintenance:"Maintenance simulée",
+  simulated_running:"Reprise simulée",
+  scoring_error:"Erreur de prédiction"
+};
+let selected = "M001";
+let snapshot = null;
+let historyRows = [];
+let refreshing = false;
+
+const format = value => value == null ? "—" :
+  Number(value).toLocaleString("fr-FR",{maximumFractionDigits:2});
+const percent = value => value == null ? "—" : format(value * 100) + " %";
+const clock = value => new Date(value).toLocaleTimeString("fr-FR");
+
+async function getJson(url) {
+  const response = await fetch(url,{signal:AbortSignal.timeout(10000)});
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
+}
+
+function cell(row, text, className="") {
+  const td = document.createElement("td");
+  td.textContent = text;
+  td.className = className;
+  row.appendChild(td);
+  return td;
+}
+
+function renderTable(data) {
+  el("machines").replaceChildren();
+  for (const machine of data.machines) {
+    const row = document.createElement("tr");
+    if (machine.machine_id === selected) row.className = "selected";
+    const idCell = cell(row,"");
+    const button = document.createElement("button");
+    button.className = "machine-button";
+    button.textContent = machine.machine_id;
+    button.addEventListener("click", async () => {
+      selected = machine.machine_id;
+      historyRows = [];
+      renderTable(snapshot);
+      renderDetails(snapshot);
+      drawCharts();
+      try { await loadHistory(); }
+      catch { el("history-period").textContent = "Historique indisponible."; }
+    });
+    idCell.appendChild(button);
+    cell(row,stateLabels[machine.simulated_state] || machine.simulated_state,
+      machine.simulated_state);
+    cell(row,percent(machine.probability),
+      machine.stale ? "muted" : machine.prediction === 1 ? "warning" : "");
+    cell(row,percent(machine.threshold));
+    cell(row,format(machine.features["Process temperature [K]"]) + " K");
+    cell(row,format(machine.features["Torque [Nm]"]) + " Nm");
+    cell(row,format(machine.features["Tool wear [min]"]) + " min");
+    cell(row,machine.stale ? "Ancienne" : clock(machine.measured_at),
+      machine.stale ? "warning" : "muted");
+    el("machines").appendChild(row);
+  }
+}
+
+function renderDetails(data) {
+  const machine = data.machines.find(item => item.machine_id === selected);
+  el("selected-title").textContent = "Machine " + selected;
+  el("machine-details").replaceChildren();
+  if (!machine) return;
+  const details = [
+    ["Type",machine.features.Type],
+    ["État",stateLabels[machine.simulated_state] || machine.simulated_state],
+    ["Score enregistré",percent(machine.probability)],
+    ["Version du modèle",machine.model_version ?? "Aucune prédiction"],
+    ["Dernière mesure",clock(machine.measured_at)],
+    ["Qualité temporelle",machine.stale ? "Mesure ancienne" : "Mesure récente"]
+  ];
+  for (const [label,value] of details) {
+    const box = document.createElement("div");
+    const title = document.createElement("small");
+    title.textContent = label;
+    box.append(title,document.createTextNode(String(value)));
+    el("machine-details").appendChild(box);
+  }
+}
+
+function renderEvents(data) {
+  el("events").replaceChildren();
+  for (const event of data.events) {
+    const box = document.createElement("div");
+    box.className = "event";
+    const text = (event.machine_id ? event.machine_id + " · " : "") +
+      (eventLabels[event.event_type] || event.event_type);
+    box.textContent = text;
+    const time = document.createElement("small");
+    time.textContent = new Date(event.occurred_at).toLocaleString("fr-FR");
+    box.appendChild(time);
+    box.title = event.details;
+    el("events").appendChild(box);
+  }
+}
+
+function svgElement(name, attributes={}, text=null) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg",name);
+  for (const [key,value] of Object.entries(attributes)) node.setAttribute(key,value);
+  if (text !== null) node.textContent = text;
+  return node;
+}
+
+function drawChart(id, rows, valueOf, color, percentAxis=false, thresholdOf=null) {
+  const svg = el(id);
+  svg.replaceChildren();
+  const values = rows.map(valueOf).filter(Number.isFinite);
+  if (!values.length) {
+    svg.appendChild(svgElement("text",
+      {x:280,y:90,fill:"#9cacc4","text-anchor":"middle"},"Aucune donnée disponible"));
+    return;
+  }
+  const references = thresholdOf ?
+    rows.map(thresholdOf).filter(Number.isFinite) : [];
+  let minimum = percentAxis ? 0 : Math.min(...values);
+  let maximum = percentAxis ? 1 : Math.max(...values);
+  if (minimum === maximum) { minimum -= 1; maximum += 1; }
+  if (!percentAxis) {
+    const padding = (maximum - minimum) * 0.1;
+    minimum -= padding; maximum += padding;
+  }
+  const times = rows.map(row => Date.parse(row.measured_at));
+  const first = Math.min(...times), last = Math.max(...times);
+  const x = index => 58 + (times[index]-first) / Math.max(1,last-first) * 480;
+  const y = value => 155 - (value-minimum) / (maximum-minimum) * 135;
+  for (let i=0;i<=3;i++) {
+    const value = minimum + (maximum-minimum)*i/3;
+    svg.appendChild(svgElement("line",
+      {x1:58,x2:538,y1:y(value),y2:y(value),stroke:"#28364a"}));
+    svg.appendChild(svgElement("text",
+      {x:50,y:y(value)+4,fill:"#9cacc4","font-size":10,"text-anchor":"end"},
+      percentAxis ? Math.round(value*100)+" %" : format(value)));
+  }
+  function pathFor(getValue) {
+    let path = "", connected = false;
+    rows.forEach((row,index) => {
+      const value = getValue(row);
+      if (!Number.isFinite(value)) { connected=false; return; }
+      path += (connected ? " L " : " M ") + x(index) + " " + y(value);
+      connected=true;
+    });
+    return path;
+  }
+  if (references.length) svg.appendChild(svgElement("path",{
+    d:pathFor(thresholdOf),fill:"none",stroke:"#f8c47a",
+    "stroke-width":1.5,"stroke-dasharray":"5 5"
+  }));
+  svg.appendChild(svgElement("path",{
+    d:pathFor(valueOf),fill:"none",stroke:color,"stroke-width":2.5
+  }));
+  rows.forEach((row,index) => {
+    const value = valueOf(row);
+    if (!Number.isFinite(value)) return;
+    const dot = svgElement("circle",{cx:x(index),cy:y(value),r:2,fill:color});
+    dot.appendChild(svgElement("title",{},
+      clock(row.measured_at)+" · "+(percentAxis ? percent(value) : format(value))));
+    svg.appendChild(dot);
+  });
+  svg.appendChild(svgElement("text",
+    {x:58,y:180,fill:"#9cacc4","font-size":10},clock(rows[0].measured_at)));
+  svg.appendChild(svgElement("text",
+    {x:538,y:180,fill:"#9cacc4","font-size":10,"text-anchor":"end"},
+    clock(rows[rows.length-1].measured_at)));
+}
+
+function drawCharts() {
+  el("risk-title").textContent = selected + " · Score et seuil";
+  el("sensor-title").textContent = selected + " · Mesures";
+  drawChart("risk-chart",historyRows,row=>row.probability,"#5eead4",true,
+    row=>row.threshold);
+  drawChart("sensor-chart",historyRows,row=>row.features[el("sensor").value],"#91adff");
+}
+
+async function loadHistory() {
+  if (!snapshot) return;
+  const requested = selected;
+  const runId = snapshot.run.run_id;
+  const data = await getJson(
+    "/maintenance/machines/"+encodeURIComponent(requested)+"/history?limit=120");
+  if (requested !== selected || runId !== snapshot.run.run_id) return;
+  if (data.run_id !== runId) return;
+  historyRows = data.measurements;
+  el("history-period").textContent = historyRows.length +
+    " mesures · Dernière : " +
+    (historyRows.length ? new Date(historyRows.at(-1).measured_at).toLocaleString("fr-FR") : "—");
+  drawCharts();
+}
+
+async function refresh() {
+  if (refreshing) return;
+  refreshing=true;
+  try {
+    const data = await getJson("/maintenance/overview");
+    snapshot=data;
+    const summary=data.summary;
+    el("total").textContent=summary.machines;
+    el("running").textContent=summary.running;
+    el("risk").textContent=summary.above_threshold;
+    el("failures").textContent=summary.simulated_failures;
+    el("maintenance").textContent=summary.maintenance;
+    el("connection").textContent="Simulation : "+data.run.status+
+      " · Consultation : "+clock(data.checked_at);
+    el("connection").className=summary.stale_measurements ? "warning" : "muted";
+    el("coverage").textContent=summary.stale_measurements+" mesures anciennes · "+
+      summary.running_without_prediction+" machines actives sans prédiction disponible";
+    renderTable(data); renderDetails(data); renderEvents(data);
+    try { await loadHistory(); }
+    catch { el("history-period").textContent="Historique indisponible."; }
+  } catch (error) {
+    el("connection").textContent="Actualisation impossible : "+error.message+
+      ". Les données déjà affichées ne sont plus garanties actuelles.";
+    el("connection").className="danger";
+    for (const id of ["total","running","risk","failures","maintenance"]) {
+      el(id).textContent="—";
+    }
+  } finally { refreshing=false; }
+}
+
+el("sensor").addEventListener("change",drawCharts);
+(async () => {
+  try {
+    const data=await getJson("/operations/links");
+    for (const tool of data.links) {
+      const url=new URL(tool.url);
+      if (!["http:","https:"].includes(url.protocol)) continue;
+      const link=document.createElement("a");
+      link.href=url.href; link.target="_blank"; link.rel="noopener noreferrer";
+      link.textContent=tool.name;
+      el("tool-links").appendChild(link);
+    }
+  } catch {}
+})();
+refresh();
+setInterval(refresh,5000);
+</script>
+
+<style>
+#assistant-launcher {
+  position:fixed;right:22px;bottom:20px;z-index:1000;
+  background:#5eead4;color:#07332d;border:0;border-radius:24px;
+  padding:14px 20px;font:600 14px system-ui;cursor:pointer;
+  box-shadow:0 8px 30px #0006;
+}
+#floating-assistant {
+  position:fixed;right:22px;bottom:78px;z-index:1001;
+  width:min(420px,calc(100vw - 24px));
+  height:min(540px,calc(100dvh - 100px));
+  display:flex;flex-direction:column;
+  background:#121d2e;border:1px solid #38506b;border-radius:16px;
+  box-shadow:0 16px 60px #0009;overflow:hidden;
+}
+#floating-assistant[hidden],#assistant-launcher[hidden] {display:none}
+#assistant-bar {
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;padding:13px 16px;background:#1a2c43;
+  cursor:grab;touch-action:none;user-select:none;
+}
+#assistant-bar strong {font-size:14px}
+#assistant-bar button {
+  background:transparent;color:#e5edf7;border:0;
+  width:32px;height:32px;font-size:21px;cursor:pointer;border-radius:6px;
+}
+#assistant-bar button:hover {background:#30435c}
+#assistant-context {
+  margin:0;padding:10px 14px;border-bottom:1px solid #26344b;
+  font-size:11px;line-height:1.5;color:#a7b6cb;
+}
+#assistant-messages {
+  flex:1;min-height:0;overflow:auto;padding:14px;
+  display:flex;flex-direction:column;gap:12px;
+}
+.assistant-message {
+  white-space:pre-wrap;overflow-wrap:anywhere;
+  padding:11px 13px;border-radius:12px;background:#20304a;
+  font-size:13px;line-height:1.6;
+}
+.assistant-message.user {
+  background:#17433f;align-self:flex-end;max-width:90%;
+}
+.assistant-source {font-size:11px;color:#a7b6cb;margin-top:9px}
+#floating-assistant form {
+  display:flex;gap:8px;padding:12px;border-top:1px solid #26344b;
+}
+#floating-assistant input {
+  flex:1;min-width:0;background:#0a101c;color:#e5edf7;
+  border:1px solid #40516c;border-radius:9px;padding:11px;font:13px system-ui;
+}
+#floating-assistant input:focus {outline:2px solid #5eead4}
+#floating-assistant form button,#open-assistant-panel {
+  background:#5eead4;color:#07332d;border:0;border-radius:9px;
+  padding:10px 13px;font-weight:700;cursor:pointer;
+}
+#floating-assistant button:disabled {opacity:.5;cursor:wait}
+#assistant-disclaimer {
+  margin:0;padding:0 13px 10px;color:#a7b6cb;font-size:10px;
+}
+</style>
+
+<button id="assistant-launcher" type="button"
+  aria-controls="floating-assistant" aria-expanded="false">
+  Assistant maintenance
+</button>
+
+<section id="floating-assistant" role="dialog"
+  aria-labelledby="floating-assistant-title" hidden>
+  <div id="assistant-bar">
+    <strong id="floating-assistant-title">Assistant maintenance</strong>
+    <div>
+      <button id="assistant-minimize" type="button"
+        aria-label="Réduire l’assistant" title="Réduire">−</button>
+      <button id="assistant-close" type="button"
+        aria-label="Fermer l’assistant" title="Fermer">×</button>
+    </div>
+  </div>
+  <p id="assistant-context">Interrogez le parc simulé ou la machine sélectionnée dans le tableau.</p>
+  <div id="assistant-messages" role="log" aria-live="polite"></div>
+  <form id="assistant-form">
+    <input id="assistant-input" aria-label="Votre question"
+      placeholder="Écrivez votre question…" maxlength="1000" required>
+    <button id="assistant-send" type="submit">Envoyer</button>
+  </form>
+  <p id="assistant-disclaimer">Les données sont consultées au moment de chaque réponse.</p>
+</section>
+
+<script>
+(() => {
+  const widget = document.getElementById("floating-assistant");
+  const launcher = document.getElementById("assistant-launcher");
+  const bar = document.getElementById("assistant-bar");
+  const input = document.getElementById("assistant-input");
+  const messages = document.getElementById("assistant-messages");
+
+  function addMessage(text, kind="") {
+    const box = document.createElement("div");
+    box.className = "assistant-message " + kind;
+    box.textContent = text;
+    messages.appendChild(box);
+    messages.scrollTop = messages.scrollHeight;
+    return box;
+  }
+
+  function openAssistant() {
+    widget.hidden = false;
+    launcher.hidden = true;
+    launcher.setAttribute("aria-expanded","true");
+    input.focus();
+  }
+
+  function hideAssistant() {
+    widget.hidden = true;
+    launcher.hidden = false;
+    launcher.setAttribute("aria-expanded","false");
+    launcher.focus();
+  }
+
+  launcher.addEventListener("click",openAssistant);
+  document.getElementById("open-assistant-panel")
+    ?.addEventListener("click",openAssistant);
+  document.getElementById("assistant-minimize")
+    .addEventListener("click",hideAssistant);
+  document.getElementById("assistant-close")
+    .addEventListener("click",hideAssistant);
+  widget.addEventListener("keydown",event => {
+    if (event.key === "Escape") hideAssistant();
+  });
+
+  let drag = null;
+
+  function place(left,top) {
+    const maximumLeft = Math.max(0,window.innerWidth-widget.offsetWidth);
+    const maximumTop = Math.max(0,window.innerHeight-widget.offsetHeight);
+    widget.style.left = Math.max(0,Math.min(left,maximumLeft))+"px";
+    widget.style.top = Math.max(0,Math.min(top,maximumTop))+"px";
+    widget.style.right = "auto";
+    widget.style.bottom = "auto";
+  }
+
+  bar.addEventListener("pointerdown",event => {
+    if (event.target.closest("button") || event.button !== 0) return;
+    const rect = widget.getBoundingClientRect();
+    drag = {x:event.clientX-rect.left,y:event.clientY-rect.top};
+    bar.setPointerCapture(event.pointerId);
+    bar.style.cursor = "grabbing";
+  });
+
+  bar.addEventListener("pointermove",event => {
+    if (drag) place(event.clientX-drag.x,event.clientY-drag.y);
+  });
+
+  function stopDrag() {
+    drag = null;
+    bar.style.cursor = "grab";
+  }
+  bar.addEventListener("pointerup",stopDrag);
+  bar.addEventListener("pointercancel",stopDrag);
+  bar.addEventListener("lostpointercapture",stopDrag);
+
+  window.addEventListener("resize",() => {
+    if (widget.hidden) return;
+    const rect = widget.getBoundingClientRect();
+    place(rect.left,rect.top);
+  });
+
+  document.getElementById("assistant-form")
+    .addEventListener("submit",async event => {
+      event.preventDefault();
+      const question = input.value.trim();
+      if (!question) return;
+
+      addMessage(question,"user");
+      input.value = "";
+      const send = document.getElementById("assistant-send");
+      send.disabled = true;
+      input.disabled = true;
+      const reply = addMessage("Consultation en cours…");
+
+      try {
+        const response = await fetch("/maintenance/ask",{
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({question,selected_machine:selected}),
+          signal:AbortSignal.timeout(180000)
+        });
+        if (!response.ok) throw new Error("Service indisponible : HTTP "+response.status);
+        const data = await response.json();
+        reply.textContent = data.answer;
+
+      } catch (error) {
+        reply.textContent = error.name === "TimeoutError" ?
+          "Le délai de réponse est dépassé. Vous pouvez réessayer." :
+          "La réponse n’a pas pu être obtenue. "+error.message;
+      } finally {
+        send.disabled = false;
+        input.disabled = false;
+        messages.scrollTop = messages.scrollHeight;
+        if (!widget.hidden) input.focus();
+      }
+    });
+
+  addMessage("Bonjour ! Je peux résumer le parc, classer les scores de risque et consulter les mesures d’une machine.");
+})();
+</script>
+
+</body>
+</html>

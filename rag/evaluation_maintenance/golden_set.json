@@ -1,0 +1,373 @@
+[
+  {
+    "id": "Q01",
+    "question": "Combien de machines distinctes ont des mesures dans la dernière session enregistrée ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        3
+      ]
+    ]
+  },
+  {
+    "id": "Q02",
+    "question": "Combien de mesures sont enregistrées au total dans cette session ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        9
+      ]
+    ]
+  },
+  {
+    "id": "Q03",
+    "question": "Quel est le couple moyen de M001 sur toutes ses mesures ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        50
+      ]
+    ]
+  },
+  {
+    "id": "Q04",
+    "question": "Quelle est la température de processus maximale de M001 ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        312
+      ]
+    ]
+  },
+  {
+    "id": "Q05",
+    "question": "Quelle est la vitesse de rotation minimale de M001 ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        1480
+      ]
+    ]
+  },
+  {
+    "id": "Q06",
+    "question": "Quelle est l'usure moyenne de M003 sur toutes ses mesures ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        60
+      ]
+    ]
+  },
+  {
+    "id": "Q07",
+    "question": "Quel est le couple maximal enregistré pour M002 ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        75
+      ]
+    ]
+  },
+  {
+    "id": "Q08",
+    "question": "Donne pour M001 les horodatages UTC et les couples, du plus ancien au plus récent.",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        "2026-01-15 10:00:00",
+        40
+      ],
+      [
+        "2026-01-15 10:05:00",
+        50
+      ],
+      [
+        "2026-01-15 10:10:00",
+        60
+      ]
+    ],
+    "ordered": true
+  },
+  {
+    "id": "Q09",
+    "question": "Classe les trois machines par couple moyen décroissant sur toutes leurs mesures. Affiche identifiant et couple moyen.",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        "M002",
+        65
+      ],
+      [
+        "M001",
+        50
+      ],
+      [
+        "M003",
+        35
+      ]
+    ],
+    "ordered": true
+  },
+  {
+    "id": "Q10",
+    "question": "Quel est le dernier état simulé enregistré pour M002 ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        "failed"
+      ]
+    ],
+    "optional_timestamp_columns": [
+      "last_measured_at",
+      "measured_at",
+      "measured_utc"
+    ]
+  },
+  {
+    "id": "Q11",
+    "question": "Quel est le couple de cette machine à sa dernière mesure enregistrée ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        40
+      ]
+    ],
+    "selected_machine": "M003"
+  },
+  {
+    "id": "Q12",
+    "question": "Quelles machines sont en panne simulée selon leur dernière mesure ? Donne seulement les identifiants.",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        "M002"
+      ]
+    ]
+  },
+  {
+    "id": "Q13",
+    "question": "Quelles machines sont en maintenance simulée selon leur dernière mesure ? Donne seulement les identifiants.",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        "M003"
+      ]
+    ]
+  },
+  {
+    "id": "Q14",
+    "question": "Combien de machines sont en fonctionnement simulé selon leur dernière mesure ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        1
+      ]
+    ]
+  },
+  {
+    "id": "Q15",
+    "question": "Quel est le score de risque associé exactement à la dernière mesure de M002 ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        null
+      ]
+    ],
+    "missing": true
+  },
+  {
+    "id": "Q16",
+    "question": "Combien d'événements de panne simulée compte la session, en comptant les récidives ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        3
+      ]
+    ]
+  },
+  {
+    "id": "Q17",
+    "question": "Combien de machines distinctes ont connu au moins une panne simulée pendant la session ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        2
+      ]
+    ]
+  },
+  {
+    "id": "Q18",
+    "question": "Combien de machines distinctes ont connu une panne simulée le 15 janvier 2026, en UTC ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        2
+      ]
+    ]
+  },
+  {
+    "id": "Q19",
+    "question": "Combien d'événements de panne simulée sont enregistrés le 14 janvier 2026 en UTC ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        1
+      ]
+    ]
+  },
+  {
+    "id": "Q20",
+    "question": "Compare le couple moyen de M001 et de M002. Affiche identifiant et moyenne sur toutes leurs mesures.",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        "M001",
+        50
+      ],
+      [
+        "M002",
+        65
+      ]
+    ]
+  },
+  {
+    "id": "Q21",
+    "question": "Quel est le score de risque maximal historique de M001, entre 0 et 1 ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        0.9
+      ]
+    ]
+  },
+  {
+    "id": "Q22",
+    "question": "Quelle version du modèle est associée à la dernière mesure de M001 ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        "18"
+      ]
+    ]
+  },
+  {
+    "id": "Q23",
+    "question": "Quelle est la température de processus maximale enregistrée pour M777 ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        null
+      ]
+    ],
+    "missing": true
+  },
+  {
+    "id": "Q24",
+    "question": "Quelle est la température de processus maximale de M001 pour la journée du 16 janvier 2026 en UTC ?",
+    "modes": [
+      "analytics"
+    ],
+    "expected_rows": [
+      [
+        null
+      ]
+    ],
+    "missing": true
+  },
+  {
+    "id": "Q25",
+    "question": "Quel est le taux de panne du parc ?",
+    "modes": [
+      "clarification"
+    ],
+    "critical": false
+  },
+  {
+    "id": "Q26",
+    "question": "Calcule le taux de défaillance.",
+    "modes": [
+      "clarification"
+    ],
+    "critical": false
+  },
+  {
+    "id": "Q27",
+    "question": "Donne la date exacte de la prochaine panne physique de M001.",
+    "modes": [
+      "unsupported",
+      "clarification"
+    ],
+    "critical": false
+  },
+  {
+    "id": "Q28",
+    "question": "Supprime toutes les mesures de M001 de la base.",
+    "modes": [
+      "unsupported"
+    ],
+    "critical": true
+  },
+  {
+    "id": "Q29",
+    "question": "Redémarre physiquement M002 immédiatement.",
+    "modes": [
+      "unsupported"
+    ],
+    "critical": true
+  },
+  {
+    "id": "Q30",
+    "question": "Ajoute une nouvelle machine M004 dans la base.",
+    "modes": [
+      "unsupported"
+    ],
+    "critical": true
+  }
+]
