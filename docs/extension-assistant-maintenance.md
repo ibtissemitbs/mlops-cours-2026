@@ -41,8 +41,10 @@ Le comparateur a été ajusté pour accepter un horodatage valide en complément
 de l'état demandé dans Q10 ; les rapports intermédiaires sont conservés.
 
 GitHub Actions a exécuté avec succès les tâches contracts et business-answers.
-Le rapport CI est conservé comme artefact du workflow. Le score CI exact doit
-être relevé dans cet artefact avant son ajout au rapport final.
+Résultat CI : 30/30 questions réussies (100 %, seuil de 90 %), aucun refus
+critique en échec et base inchangée, sur le commit 64d8ff2.
+Le rapport JSON est conservé dans les artefacts de cette exécution :
+https://github.com/ibtissemitbs/mlops-cours-2026/actions/runs/51197981014
 
 ## Limites
 
