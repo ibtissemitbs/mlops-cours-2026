@@ -42,8 +42,7 @@ def main():
     DATABASE.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(DATABASE) as connection:
         connection.execute(
-            "CREATE TABLE IF NOT EXISTS dataset_info "
-            "(name TEXT PRIMARY KEY, sha256 TEXT NOT NULL)"
+            "CREATE TABLE IF NOT EXISTS dataset_info (name TEXT PRIMARY KEY, sha256 TEXT NOT NULL)"
         )
         connection.execute(
             """CREATE TABLE IF NOT EXISTS observations (
@@ -63,12 +62,8 @@ def main():
             )
 
         if not previous:
-            connection.executemany(
-                "INSERT INTO observations VALUES (?, ?, ?, ?)", observations
-            )
-            connection.execute(
-                "INSERT INTO dataset_info VALUES (?, ?)", ("ai4i", fingerprint)
-            )
+            connection.executemany("INSERT INTO observations VALUES (?, ?, ?, ?)", observations)
+            connection.execute("INSERT INTO dataset_info VALUES (?, ?)", ("ai4i", fingerprint))
 
         total, failures = connection.execute(
             "SELECT COUNT(*), SUM(observed_failure) FROM observations"
