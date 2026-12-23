@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sqlite3
 import time
 from typing import Literal
@@ -10,6 +11,7 @@ from urllib.request import Request, urlopen
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from guardrails import normalize
 from maintenance_analytics import query_data
 
 
@@ -190,19 +192,56 @@ def create_plan(question, selected_machine=None):
     try:
         with urlopen(request, timeout=120) as response:
             result = json.load(response)
+        if not isinstance(result, dict):
+            raise ValueError("Réponse de planification invalide.")
+        if result.get("done_reason") == "length":
+            raise HTTPException(502, "Demande trop longue à traiter. Précisez un seul indicateur.")
         return AnalysisPlan.model_validate_json(result["message"]["content"])
+    except TimeoutError as exc:
+        raise HTTPException(
+            504, "Le modèle n'a pas répondu en 120 secondes. Le résumé du parc reste accessible."
+        ) from exc
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise HTTPException(
             503, "L'assistant n'a pas pu interpréter la question. Réessayez."
         ) from exc
 
 
-def display_value(value):
+def display_field(key, value):
+    labels = {
+        "state": "État enregistré",
+        "machine_id": "Machine",
+        "model_version": "Version du modèle",
+        "measured_utc": "Mesure (UTC)",
+        "occurred_utc": "Événement (UTC)",
+        "process_k": "Température du processus (K)",
+        "air_k": "Température de l’air (K)",
+        "torque_nm": "Couple (Nm)",
+        "rpm": "Vitesse de rotation (tr/min)",
+        "wear_min": "Usure de l’outil (min)",
+        "probability": "Score de risque (0 à 1)",
+        "count(distinct machine_id)": "Nombre de machines",
+        "count(*)": "Nombre",
+    }
+    name = key.lower()
+    match = re.fullmatch(r"(avg|max|min)\((\w+)\)", name)
+    if match:
+        op, field = match.groups()
+        stat = {"avg": "Moyenne", "min": "Minimum", "max": "Maximum"}[op]
+        label = f"{stat} · {labels.get(field, field)}"
+    else:
+        label = labels.get(name, key.replace("_", " "))
+    if value in ("running", "failed", "maintenance"):
+        value = {
+            "running": "en fonctionnement",
+            "failed": "en panne",
+            "maintenance": "en maintenance",
+        }[value]
     if value is None:
-        return "non disponible"
-    if isinstance(value, float):
-        return f"{value:.4f}".rstrip("0").rstrip(".")
-    return str(value)
+        value = "non disponible"
+    elif isinstance(value, float):
+        value = f"{value:.4f}".rstrip("0").rstrip(".").replace(".", ",")
+    return f"{label} : {value}"
 
 
 def format_result(result):
@@ -212,24 +251,34 @@ def format_result(result):
     else:
         lines = []
         for index, row in enumerate(rows[:20], start=1):
-            values = [
-                f"{key.replace('_', ' ')} : {display_value(value)}" for key, value in row.items()
-            ]
+            values = [display_field(key, value) for key, value in row.items()]
             prefix = f"{index}. " if len(rows) > 1 else ""
             lines.append(prefix + " · ".join(values))
         answer = "\n".join(lines)
         if len(rows) > 20 or result["truncated"]:
             answer += "\nAffichage limité aux 20 premiers résultats."
 
-    answer += (
-        "\n\nDonnées simulées de la session commencée le "
-        f"{result['simulation_started_at']}. Les dates des calculs sont en UTC."
-    )
+    if result["simulation_status"] != "running":
+        answer += "\nSimulation arrêtée ou terminée. Données enregistrées."
     return answer
 
 
 def answer_question(question, selected_machine=None):
     started = time.perf_counter()
+    # Aucun compteur électrique n'est disponible dans le schéma de la plateforme.
+    q = normalize(question)
+    if re.search(r"\b(?:consommations?|conso|kwh|kilowattheures?)\b", q):
+        explicit = re.search(r"electri|energi|kwh|kilowatt", q)
+        return {
+            "answer": (
+                "La consommation électrique est indisponible. Le parc ne mesure pas les kWh."
+                if explicit
+                else "Quelle consommation souhaitez-vous suivre ? La consommation électrique "
+                "est indisponible. Je peux consulter le couple, la vitesse et l’usure."
+            ),
+            "mode": "unsupported" if explicit else "clarification",
+            "blocked": False,
+        }
     plan = create_plan(question, selected_machine)
 
     if plan.kind == "knowledge":
@@ -247,11 +296,23 @@ def answer_question(question, selected_machine=None):
             "mode": "analytics",
         }
 
-    if plan.kind != "query":
+    if plan.kind == "clarification":
+        answer = "Pouvez-vous préciser l’indicateur, la machine ou la période ?"
+        if re.search(r"\btaux\b", q) and re.search(r"panne|defaillance", q):
+            answer = (
+                "Voulez-vous la part des machines en panne au dernier relevé "
+                "ou la part ayant connu au moins une panne pendant la session ?"
+            )
+        return {"answer": answer, "blocked": False, "mode": plan.kind}
+
+    if plan.kind == "unsupported":
         return {
-            "answer": plan.message
-            or ("Pouvez-vous préciser l'indicateur, la machine ou la période souhaitée ?"),
-            "blocked": False,
+            "answer": (
+                "Information indisponible ou action non autorisée. "
+                "Je peux seulement consulter les mesures, prédictions et événements simulés "
+                "et la documentation métier."
+            ),
+            "blocked": True,
             "mode": plan.kind,
         }
 

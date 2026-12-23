@@ -8,6 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from fastapi import HTTPException
+
 from analytics_assistant import AnalysisPlan
 from evaluation_maintenance.fixture import create_database
 from maintenance_analytics import query_data
@@ -107,6 +109,94 @@ class Contracts(unittest.TestCase):
         with patch("analytics_assistant.create_plan", return_value=plan):
             result = ask_maintenance(Question(question="Température maximale de M777 ?"))
         self.assertIn("non disponible", result["answer"])
+
+    def test_summary_uses_latest_states_without_ollama(self):
+        before = self.path.read_bytes()
+        with patch("analytics_assistant.create_plan", side_effect=AssertionError) as llm:
+            for question in (
+                "Résume la situation du parc",
+                "Peux-tu résumer le parc ?",
+                "Quel est l’état du parc ?",
+                "Donne-moi un résumé des machines.",
+            ):
+                with self.subTest(question=question):
+                    result = ask_maintenance(Question(question=question, selected_machine="M001"))
+                    facts = result["facts"]
+                    self.assertEqual(facts["machines"], 3)
+                    for state in ("running", "failed", "maintenance"):
+                        self.assertEqual(facts[state], 1)
+                    self.assertIn("Aucune prédiction récente", result["answer"])
+                    self.assertIn("anciennes", result["answer"])
+            llm.assert_not_called()
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_session_report_counts_recurrences_and_historical_peak(self):
+        before = self.path.read_bytes()
+        with patch("analytics_assistant.create_plan", side_effect=AssertionError):
+            report = ask_maintenance(Question(question="Donne-moi un bilan des machines."))
+            current = ask_maintenance(Question(question="Quel est l’état du parc ?"))
+        self.assertEqual(current["facts"]["failed"], 1)
+        self.assertEqual(report["mode"], "session_report")
+        self.assertEqual(
+            report["evidence"]["rows"],
+            [
+                {
+                    "measurements": 9,
+                    "machines": 3,
+                    "peak": 0.9,
+                    "failures": 3,
+                    "affected": 2,
+                    "interventions": 0,
+                }
+            ],
+        )
+        self.assertIn("90,00 %", report["answer"])
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_unknown_consumption_is_not_invented(self):
+        with patch("analytics_assistant.create_plan", side_effect=AssertionError):
+            result = ask_maintenance(Question(question="taux de consommation"))
+            power = ask_maintenance(Question(question="Combien de kWh pour M005 ?"))
+        self.assertEqual(result["mode"], "clarification")
+        self.assertIn("?", result["answer"])
+        self.assertIn("indisponible", power["answer"])
+        self.assertNotIn("evidence", power)
+
+    def test_unbacked_query_is_rejected(self):
+        with self.assertRaises(ValueError):
+            query_data("SELECT 42 AS pannes")
+
+    def test_state_is_displayed_in_french_while_evidence_is_preserved(self):
+        plan = AnalysisPlan(
+            kind="query", sql="SELECT state FROM latest_readings WHERE machine_id='M003'"
+        )
+        with patch("analytics_assistant.create_plan", return_value=plan):
+            result = ask_maintenance(Question(question="Dans quel état se trouve M003 ?"))
+        self.assertIn("en maintenance", result["answer"])
+        self.assertEqual(result["evidence"]["rows"], [{"state": "maintenance"}])
+
+    def test_summary_does_not_swallow_filters_or_actions(self):
+        for question in (
+            "Résume la situation du parc hier",
+            "Résume la situation du parc et redémarre M002",
+            "Résume la situation de M001",
+            "Quel est le taux de panne du parc ?",
+            "Quel est le couple moyen de M001 pendant cette session ?",
+        ):
+            with (
+                self.subTest(question=question),
+                patch("analytics_assistant.answer_question") as ask,
+            ):
+                ask_maintenance(Question(question=question, selected_machine="M001"))
+                ask.assert_called_once_with(question, "M001")
+
+    def test_timeout_is_identified(self):
+        with (
+            patch("analytics_assistant.urlopen", side_effect=TimeoutError),
+            self.assertRaises(HTTPException) as error,
+        ):
+            ask_maintenance(Question(question="Quel est le couple moyen de M001 ?"))
+        self.assertEqual(error.exception.status_code, 504)
 
     def test_fixture_creation_refuses_to_overwrite(self):
         with self.assertRaises(FileExistsError):

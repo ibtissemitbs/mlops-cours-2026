@@ -660,7 +660,13 @@ setInterval(refresh,5000);
           body:JSON.stringify({question,selected_machine:selected}),
           signal:AbortSignal.timeout(180000)
         });
-        if (!response.ok) throw new Error("Service indisponible : HTTP "+response.status);
+        if (!response.ok) {
+          const error = await response.json().catch(() => null);
+          reply.textContent = typeof error?.detail === "string"
+            ? error.detail
+            : "Impossible de traiter la demande (HTTP "+response.status+").";
+          return;
+        }
         const data = await response.json();
         reply.textContent = data.answer;
 

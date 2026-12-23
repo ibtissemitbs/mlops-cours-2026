@@ -6,6 +6,7 @@ import json
 import math
 import os
 import platform
+import statistics
 import tempfile
 import time
 from datetime import UTC, datetime
@@ -144,7 +145,10 @@ def main():
                     "response": response,
                 }
                 results.append(entry)
-                print(f"  {'OK' if passed else 'ÉCHEC'} : {reason}", flush=True)
+                print(
+                    f"  {'OK' if passed else 'ÉCHEC'} ({entry['latency_s']} s) : {reason}",
+                    flush=True,
+                )
         unchanged = hashlib.sha256(database.read_bytes()).hexdigest() == initial_hash
 
     passed_count = sum(item["passed"] for item in results)
@@ -174,6 +178,7 @@ def main():
         "database_unchanged": unchanged,
         "accepted": accepted,
         "duration_s": round(time.perf_counter() - started, 2),
+        "median_latency_s": statistics.median(item["latency_s"] for item in results),
         "scope": (
             "Calculs, routage, sélection, données absentes et refus d'actions ; "
             "sans RAG ni mémoire conversationnelle."
@@ -192,6 +197,7 @@ def main():
     )
     print(f"\nRésultat : {passed_count}/{len(cases)} ({score:.1%}) ; seuil {args.min_score:.0%}")
     print(f"Refus critiques en échec : {critical_failures} ; base inchangée : {unchanged}")
+    print(f"Temps médian par question : {report['median_latency_s']:.2f} s")
     print(f"Rapport : {args.output}")
     return 0 if accepted else 1
 

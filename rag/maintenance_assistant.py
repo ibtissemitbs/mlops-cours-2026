@@ -96,8 +96,38 @@ def interpret_with_llm(question, selected_machine=None):
     return plan
 
 
+def is_fleet_summary(question: str) -> bool:
+    """Réserver le bilan direct aux demandes globales sans autre filtre."""
+    from guardrails import normalize
+
+    text = " ".join(normalize(question).replace("’", "'").split()).strip(" .!?,")
+    text = re.sub(r"^(?:bonjour,? )?(?:peux-tu |pouvez-vous )?", "", text)
+    text = re.sub(r",? (?:s'il te plait|s'il vous plait|svp)$", "", text)
+    subject = r"(?:du parc(?: de machines)?|des machines)"
+    state = r"(?:la situation|l'etat)(?: actuel(?:le)?| global(?:e)?)?"
+    patterns = (
+        rf"resumer?(?:-moi)? (?:le parc(?: de machines)?|{state} {subject})",
+        rf"(?:quel(?:le)? est )?{state} {subject}",
+        rf"(?:(?:donne|affiche|fais)(?:-moi)? )?(?:un |une |le |la )?"
+        rf"(?:resume|bilan|synthese|vue d'ensemble)(?: de {state})? {subject}",
+    )
+    return any(re.fullmatch(pattern, text) for pattern in patterns)
+
+
 @router.post("/ask")
 def ask_maintenance(body: Question):
+    if is_fleet_summary(body.question):
+        from guardrails import normalize
+        from maintenance_api import overview
+        from maintenance_tools import run_tool, session_report
+
+        text = normalize(body.question)
+        if re.search(r"\bbilan\b", text) and not re.search(r"\b(etat|situation)\b", text):
+            return session_report()
+
+        result = run_tool("fleet_summary", overview())
+        return {**result, "mode": "fleet_summary", "blocked": False}
+
     from analytics_assistant import answer_question
 
     return answer_question(body.question, body.selected_machine)
@@ -169,9 +199,7 @@ def interpret_common_question(question, selected_machine=None):
             return Plan(action="unsupported")
         return Plan(action="risk_ranking", limit=limit)
 
-    if re.search(r"resume|resumer|synthese|vue d.ensemble|situation", q) and re.search(
-        r"parc|machines|global|generale", q
-    ):
+    if is_fleet_summary(question):
         return Plan(action="fleet_summary")
 
     return None

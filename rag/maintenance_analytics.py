@@ -103,8 +103,11 @@ def query_data(sql):
 
         # Snapshot cohérent pour la consultation qui suit.
         connection.execute("BEGIN")
-        connection.set_authorizer(
-            lambda action, first, second, database, source: authorize(
+        consulted = False
+
+        def check_access(action, first, second, database, source):
+            nonlocal consulted
+            decision = authorize(
                 action,
                 first,
                 second,
@@ -112,11 +115,21 @@ def query_data(sql):
                 source,
                 private_views=(private_readings, private_incidents),
             )
-        )
+            if (
+                action == sqlite3.SQLITE_READ
+                and database == "main"
+                and decision == sqlite3.SQLITE_OK
+            ):
+                consulted = True
+            return decision
+
+        connection.set_authorizer(check_access)
         deadline = time.monotonic() + 3
         connection.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
         try:
             cursor = connection.execute(f"SELECT * FROM ({sql}) AS result LIMIT 201")
+            if not consulted:
+                raise ValueError("La requête ne consulte aucune donnée de la simulation.")
             rows = [dict(row) for row in cursor.fetchall()]
         finally:
             connection.set_authorizer(None)

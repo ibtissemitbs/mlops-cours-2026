@@ -1,10 +1,57 @@
 """Fonctions métier en lecture seule pour l'assistant de maintenance."""
 
+import sqlite3
+
+from maintenance_analytics import query_data
+
 STATE_LABELS = {
     "running": "en fonctionnement simulé",
     "failed": "en panne simulée",
     "maintenance": "en maintenance simulée",
 }
+
+
+def session_report():
+    """Bilan de toute la session, sans limiter les pannes aux derniers événements."""
+    try:
+        data = query_data("""
+            SELECT COUNT(*) AS measurements, COUNT(DISTINCT machine_id) AS machines,
+                   MAX(probability) AS peak,
+                   (SELECT COUNT(*) FROM incidents
+                    WHERE event_type='simulated_failed') AS failures,
+                   (SELECT COUNT(DISTINCT machine_id) FROM incidents
+                    WHERE event_type='simulated_failed') AS affected,
+                   (SELECT COUNT(*) FROM incidents
+                    WHERE event_type='simulated_maintenance') AS interventions
+            FROM readings
+        """)
+    except (sqlite3.DatabaseError, ValueError):
+        return {
+            "answer": "Bilan indisponible. Impossible de consulter la session simulée.",
+            "mode": "session_report",
+            "blocked": False,
+        }
+    facts = data["rows"][0]
+    if not facts["measurements"]:
+        answer = "Aucune mesure disponible pour cette session simulée."
+    else:
+        peak = facts["peak"]
+        status = "en cours" if data["simulation_status"] == "running" else "terminée ou arrêtée"
+        score = (
+            "Aucun score enregistré."
+            if peak is None
+            else f"Score maximal enregistré sur la session : {peak * 100:.2f} %.".replace(
+                ".", ",", 1
+            )
+        )
+        answer = (
+            f"Bilan de la session simulée ({status})\n"
+            f"• {facts['measurements']} mesures sur {facts['machines']} machines.\n"
+            f"• Pannes simulées : {facts['failures']} (machines touchées : {facts['affected']}).\n"
+            f"• Passages en maintenance : {facts['interventions']}.\n"
+            f"• {score}"
+        )
+    return {"answer": answer, "mode": "session_report", "blocked": False, "evidence": data}
 
 
 def fleet_summary(snapshot):
@@ -15,17 +62,22 @@ def fleet_summary(snapshot):
     stale = len(machines) - len(fresh)
     missing = sum(m["simulated_state"] == "running" and m["probability"] is None for m in fresh)
 
-    answer = (
-        f"Le parc simulé comprend {len(machines)} machines : "
-        f"{counts['running']} en fonctionnement, "
-        f"{counts['failed']} en panne simulée et "
-        f"{counts['maintenance']} en maintenance simulée. "
-        f"{alerts} dernière(s) prédiction(s) récente(s) atteignent le seuil du modèle."
-    )
-    if stale:
-        answer += f" Attention : {stale} machine(s) ont des mesures anciennes."
-    if missing:
-        answer += f" {missing} machine(s) actives n'ont pas de prédiction disponible."
+    if not machines:
+        answer = "Aucune mesure disponible pour cette simulation."
+    else:
+        answer = (
+            f"Derniers états enregistrés du parc simulé ({len(machines)} au total) : "
+            f"{counts['running']} en fonctionnement, "
+            f"{counts['failed']} en panne et {counts['maintenance']} en maintenance."
+        )
+        if stale:
+            answer += f" Mesures anciennes pour {stale} sur {len(machines)}."
+        if any(m["prediction"] is not None for m in fresh):
+            answer += f" Scores récents au seuil ou au-dessus : {alerts}."
+        else:
+            answer += " Aucune prédiction récente disponible."
+        if missing:
+            answer += f" Machines actives sans prédiction sur leur mesure récente : {missing}."
     if snapshot["run"]["status"] != "running":
         answer += " La simulation n'est plus en cours."
 
