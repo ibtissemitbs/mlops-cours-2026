@@ -26,25 +26,38 @@ indisponibles. L'assistant s'ouvre dans une fenêtre intégrée au dashboard.
 
 ## Assistant et évaluation
 
-Le LLM interprète les questions métier et propose des consultations SQL.
-L'exécution est limitée à des vues autorisées de la dernière session, en lecture
-seule. Une vue dédiée sélectionne les dernières mesures par machine.
+L'assistant distingue l'état actuel du parc, calculé à partir des dernières
+mesures, du bilan de la session, qui inclut les événements passés. Ces deux
+consultations utilisent directement les données de la plateforme. Pour les
+autres questions analytiques, le modèle propose une requête SQL. Le moteur en
+limite l'exécution aux vues autorisées de la dernière session, en lecture seule.
 
-L'évaluation utilise une base temporaire indépendante et trente questions :
-calculs, classements, historiques, états, données absentes, clarifications
-et refus d'actions. Le seuil proposé est de 90 %, avec refus obligatoire des
-trois demandes d'action critiques et conservation de la base sans modification.
+L'évaluation utilise une base temporaire indépendante. Les 30 questions couvrent
+les calculs, les classements, l'historique, les états, les données absentes,
+les clarifications et les refus d'actions. Pour réussir, l'assistant doit obtenir
+au moins 27/30 (90 %), refuser les trois actions critiques et laisser la base
+inchangée.
 
-Résultats locaux : 30/30 questions réussies et 18/18 tests techniques réussis.
-Les quatre tests de la règle de comparaison du scénario passent également.
-Le comparateur a été ajusté pour accepter un horodatage valide en complément
-de l'état demandé dans Q10 ; les rapports intermédiaires sont conservés.
+### Résultats du 23 décembre 2026 sur le commit `6da57e2`
 
-GitHub Actions a exécuté avec succès les tâches contracts et business-answers.
-Résultat CI : 30/30 questions réussies (100 %, seuil de 90 %), aucun refus
-critique en échec et base inchangée, sur le commit 64d8ff2.
-Le rapport JSON est conservé dans les artefacts de cette exécution :
-https://github.com/ibtissemitbs/mlops-cours-2026/actions/runs/51197981014
+| Exécution | Questions réussies | Temps médian par question |
+| --- | ---: | ---: |
+| [En local](../rag/reports/assistant_evaluation_stable.json) | 29/30 (96,7 %) | 74,02 s |
+| [GitHub Actions sur la branche](https://github.com/ibtissemitbs/mlops-cours-2026/actions/runs/51448757139) | 30/30 (100 %) | 12,71 s |
+| [GitHub Actions sur la PR nº 16](https://github.com/ibtissemitbs/mlops-cours-2026/actions/runs/51448771024) | 30/30 (100 %) | 11,92 s |
+
+Les trois exécutions ont respecté les refus obligatoires et laissé la base
+inchangée. En local, le modèle a dépassé le délai de 120 s sur la première
+question, qui demandait le nombre de machines distinctes. Les deux exécutions
+GitHub ont aussi réussi les 25 tests techniques de la tâche `contracts`.
+Chaque exécution CI conserve un rapport JSON dans ses artefacts.
+
+La [précédente évaluation](https://github.com/ibtissemitbs/mlops-cours-2026/actions/runs/51197981014)
+du commit `64d8ff2` avait atteint 30/30 avec 18 tests techniques réussis.
+Les quatre tests locaux de comparaison du scénario de dérive ont également réussi.
+Pour Q10, le comparateur accepte un horodatage valide en complément de l'état
+correct. Cet ajustement doit être pris en compte dans les comparaisons avec
+les premiers essais.
 
 ## Limites
 

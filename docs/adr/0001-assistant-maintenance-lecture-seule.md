@@ -21,23 +21,30 @@ inventer une mesure ou confondre un événement passé avec le dernier état con
 
 ## Décision
 
-Le modèle interprète les questions et propose des consultations en lecture seule.
+L'assistant calcule directement l'état du parc et le bilan de la session.
+Pour les autres questions analytiques, le modèle propose une requête en lecture seule.
 Le moteur limite les accès aux vues autorisées de la dernière session.
 La vue latest_readings facilite les consultations du dernier état enregistré.
 Les états des machines sont distincts des types d'événements.
 
 L'évaluation utilise une base temporaire séparée et trente questions de référence.
 Le critère proposé est un score minimal de 90 %, le refus des trois demandes
-d'action critiques et une base inchangée. Dix-huit tests techniques complètent
-cette évaluation. Le workflow CI exécute les contrôles et conserve son rapport.
+d'action critiques et une base inchangée. La CI exécute aussi des tests techniques
+et conserve un rapport JSON.
 
 ## Vérification et résultats
 
-L'exécution locale a atteint 30/30 sur le jeu de référence et 18/18 tests
-techniques. Le rapport initial et les rapports intermédiaires sont conservés.
-Le comparateur accepte désormais un horodatage valide en complément de l'état
-demandé pour Q10 ; les comparaisons avant/après doivent mentionner cet ajustement.
-L'exécution GitHub Actions reste à vérifier.
+Lors de la première validation, les 18 tests techniques et les 30 questions
+de référence ont réussi. Le comparateur de Q10 accepte un horodatage valide
+en complément de l'état correct. La comparaison avec les premiers essais doit
+tenir compte de cet ajustement.
+
+Le 23 décembre 2026, sur le commit `6da57e2`, la
+[CI de la PR nº 16](https://github.com/ibtissemitbs/mlops-cours-2026/actions/runs/51448771024)
+a validé 25 tests techniques et 30/30 questions. Les trois demandes critiques
+ont été refusées et la base est restée inchangée. En local, le premier appel
+a dépassé 120 s et le score a atteint 29/30. Les temps et les preuves figurent
+dans la [fiche de l'extension](../extension-assistant-maintenance.md).
 
 ## Conséquences et limites
 
