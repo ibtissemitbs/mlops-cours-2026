@@ -1,0 +1,4 @@
+# Environnement minimal des tests analytiques, distinct du serveur RAG complet.
+# Versions utilisées pour les vérifications techniques de cette livraison.
+fastapi==0.141.1
+pydantic==2.13.4

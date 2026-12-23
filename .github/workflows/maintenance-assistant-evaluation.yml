@@ -1,0 +1,76 @@
+name: Maintenance assistant evaluation
+
+on:
+  pull_request:
+    paths:
+      - 'rag/**'
+      - 'maintenance/**'
+      - '.github/workflows/maintenance-assistant-evaluation.yml'
+  push:
+    branches: [main, 'ext/**']
+    paths:
+      - 'rag/**'
+      - 'maintenance/**'
+      - '.github/workflows/maintenance-assistant-evaluation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maintenance-assistant-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r rag/evaluation_maintenance/requirements-ci.txt
+      - name: Technical tests without a language model
+        working-directory: rag
+        run: python -m unittest discover -s evaluation_maintenance -p 'test_*.py' -v
+
+  business-answers:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      LLM_MODEL: qwen3.5:4b
+      OLLAMA_BASE_URL: http://127.0.0.1:11434
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r rag/evaluation_maintenance/requirements-ci.txt
+      - name: Install and start Ollama
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://ollama.com/install.sh -o /tmp/install-ollama.sh
+          OLLAMA_VERSION=0.35.1 sh /tmp/install-ollama.sh
+          if ! curl -fsS "$OLLAMA_BASE_URL/api/version"; then
+            ollama serve > /tmp/maintenance-ollama.log 2>&1 &
+          fi
+          for attempt in $(seq 1 30); do
+            if curl -fsS "$OLLAMA_BASE_URL/api/version"; then break; fi
+            sleep 1
+          done
+          curl -fsS "$OLLAMA_BASE_URL/api/version"
+          ollama pull "$LLM_MODEL"
+      - name: Evaluate 30 real model responses
+        working-directory: rag
+        run: python -u -m evaluation_maintenance.evaluate --min-score 0.90 --output reports/ci_assistant_evaluation.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maintenance-assistant-evaluation
+          path: rag/reports/ci_assistant_evaluation.json
+          if-no-files-found: warn

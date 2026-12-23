@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maintenance AI · Console MLOps</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#e7edf8;background:#0b1120}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1100px;margin:auto;padding:40px 24px}
+header{margin-bottom:32px}
+.brand{color:#5eead4;font-size:13px;letter-spacing:2px;font-weight:700}
+h1{font-size:36px;margin:12px 0}
+.subtitle,.muted{color:#a3b3cc}
+.layout{display:grid;grid-template-columns:340px 1fr;gap:24px}
+.panel{background:#121c30;border:1px solid #25334c;border-radius:20px;padding:24px}
+h2{font-size:19px;margin:0 0 18px}
+.badge{display:inline-block;background:#20314b;color:#b8c9e4;
+padding:6px 10px;border-radius:20px;font-size:12px}
+dl{margin:20px 0}
+dt{color:#a3b3cc;font-size:13px;margin-top:18px}
+dd{margin:5px 0;overflow-wrap:anywhere}
+button{background:#5eead4;color:#07332d;border:0;border-radius:10px;
+padding:12px 16px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+.secondary{background:#20314b;color:#dbeafe}
+#messages{height:350px;overflow:auto;display:flex;flex-direction:column;
+gap:14px;padding:4px 4px 16px}
+.message{padding:14px;border-radius:12px;background:#1c2a42;
+white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.user{background:#16403e;align-self:flex-end;max-width:90%}
+.sources{font-size:12px;color:#a3b3cc;margin-top:12px}
+form{display:flex;gap:10px;margin-top:18px}
+input{flex:1;min-width:0;background:#0b1120;border:1px solid #34435e;
+color:#e7edf8;border-radius:10px;padding:13px;font:inherit}
+input:focus{outline:2px solid #5eead4}
+.note{font-size:12px;line-height:1.6;color:#a3b3cc}
+.error{color:#fda4af}
+footer{margin-top:24px;font-size:12px;color:#a3b3cc}
+@media(max-width:760px){.layout{grid-template-columns:1fr}
+h1{font-size:28px}main{padding:24px 16px}form{flex-direction:column}}
+</style>
+
+<style id="wide-layout">
+main {
+  max-width: none;
+  width: 100%;
+  padding: 24px;
+}
+header { margin-bottom: 22px; }
+h1 { font-size: 30px; margin: 8px 0; }
+.subtitle { margin: 8px 0; }
+.panel { padding: 22px; }
+.layout {
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
+}
+dt { margin-top: 13px; }
+dd { margin-top: 4px; }
+.note { font-size: 12px; }
+
+@media (min-width: 1150px) and (min-height: 740px) {
+  main {
+    height: 100dvh;
+    display: grid;
+    grid-template-columns:
+      minmax(270px, 0.95fr)
+      minmax(420px, 2fr)
+      minmax(220px, 0.8fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 20px;
+  }
+  header {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .layout { display: contents; }
+  .panel {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+  }
+  section[aria-labelledby="assistant-title"] {
+    display: flex;
+    flex-direction: column;
+  }
+  #messages {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+  #example { align-self: flex-start; }
+  #chat-form { flex-shrink: 0; }
+  section[aria-labelledby="monitoring-title"] {
+    margin-top: 0 !important;
+  }
+  #monitoring-links {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 20px;
+  }
+  #monitoring-links a { text-align: center; }
+  footer {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  main { padding: 20px 14px; }
+  .layout { grid-template-columns: 1fr; }
+}
+</style>
+
+</head>
+<body>
+<main>
+<header>
+<div class="brand">MAINTENANCE AI / MLOPS</div>
+<h1>Votre modèle, en toute clarté.</h1>
+<p class="subtitle">Consultez le service de prédiction et interrogez votre assistant.</p>
+</header>
+<div class="layout">
+<section class="panel" aria-labelledby="model-title">
+<h2 id="model-title">Modèle servi</h2>
+<span id="status" class="badge" role="status">Consultation…</span>
+<dl>
+<dt>Modèle</dt><dd id="model-name">—</dd>
+<dt>Version du modèle</dt><dd id="model-version">—</dd>
+<dt>Version de l’API</dt><dd id="api-version">—</dd>
+<dt>Dataset</dt><dd id="dataset">—</dd>
+<dt>Seuil de décision</dt><dd id="threshold">—</dd>
+<dt>Dernière consultation</dt><dd id="checked">—</dd>
+</dl>
+<p id="model-source" class="note"></p>
+<button id="refresh" class="secondary" type="button">Actualiser</button>
+<p class="note">Pendant un canary, ces informations décrivent la révision
+qui a répondu à cette consultation.</p>
+</section>
+<section class="panel" aria-labelledby="assistant-title">
+<h2 id="assistant-title">Assistant MLOps</h2>
+<div id="messages" role="log" aria-live="polite"></div>
+<button id="example" class="secondary" type="button">
+Quelle version est déployée ?
+</button>
+<form id="chat-form">
+<input id="question" aria-label="Votre question" required maxlength="1000"
+placeholder="Posez une question sur votre projet…" autocomplete="off">
+<button id="send" type="submit">Envoyer</button>
+</form>
+<p class="note">La version servie est consultée en direct. Les réponses
+documentaires peuvent prendre environ une minute et doivent être vérifiées.</p>
+</section>
+</div>
+
+<section class="panel" style="margin-top:24px" aria-labelledby="monitoring-title">
+<h2 id="monitoring-title">Monitoring et exploitation</h2>
+<p class="note">Ouvrir un outil dans un nouvel onglet.
+Les liens ne constituent pas un contrôle de disponibilité.</p>
+<div id="monitoring-links" style="display:flex;flex-wrap:wrap;gap:12px"></div>
+<p id="monitoring-error" class="note" role="status"></p>
+</section>
+
+<footer>Console de démonstration · Maintenance prédictive AI4I · Ibtissem Moussa</footer>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const messages = byId("messages");
+
+function addMessage(text, kind = "") {
+  const element = document.createElement("div");
+  element.className = "message " + kind;
+  element.textContent = text;
+  messages.appendChild(element);
+  messages.scrollTop = messages.scrollHeight;
+  return element;
+}
+
+async function readJson(response) {
+  if (!response.ok) throw new Error("Service indisponible (HTTP " + response.status + ").");
+  return response.json();
+}
+
+async function refreshModel() {
+  byId("refresh").disabled = true;
+  byId("status").textContent = "Consultation…";
+  try {
+    const data = await fetch("/operations/model").then(readJson);
+    const fields = {
+      "model-name": data.model_name, "model-version": data.model_version,
+      "api-version": data.api_version, "dataset": data.dataset,
+      "threshold": data.threshold
+    };
+    for (const [id, value] of Object.entries(fields)) {
+      byId(id).textContent = value ?? "—";
+    }
+    byId("checked").textContent = new Date(data.checked_at).toLocaleString("fr-FR");
+    byId("model-source").textContent = "Source : " + data.source.endpoint +
+      (data.source.host ? " · Hôte : " + data.source.host : "");
+    byId("status").textContent = "Service consulté";
+  } catch (error) {
+    for (const id of ["model-name","model-version","api-version","dataset",
+                      "threshold","checked","model-source"]) {
+      byId(id).textContent = "—";
+    }
+    byId("status").textContent = error.message;
+  } finally {
+    byId("refresh").disabled = false;
+  }
+}
+
+byId("chat-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const question = byId("question").value.trim();
+  if (!question) return;
+  addMessage(question, "user");
+  byId("question").value = "";
+  byId("send").disabled = true;
+  byId("example").disabled = true;
+  const reply = addMessage("Consultation en cours…");
+  try {
+    const data = await fetch("/assistant/ask", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({question})
+    }).then(readJson);
+    reply.textContent = data.answer;
+    const details = document.createElement("div");
+    details.className = "sources";
+    const sources = (data.sources || []).map(source =>
+      typeof source === "string" ? source :
+      source.endpoint + (source.host ? " · " + source.host : "")
+    );
+    details.textContent = "Mode : " + data.mode + " · " + data.latency_s +
+      " s" + (sources.length ? "\nSources :\n" + sources.join("\n") : "");
+    reply.appendChild(details);
+  } catch (error) {
+    reply.textContent = error.message + " Vous pouvez réessayer.";
+    reply.classList.add("error");
+  } finally {
+    byId("send").disabled = false;
+    byId("example").disabled = false;
+    messages.scrollTop = messages.scrollHeight;
+  }
+});
+
+byId("example").addEventListener("click", () => {
+  byId("question").value = "Quelle version du modèle est déployée actuellement ?";
+  byId("chat-form").requestSubmit();
+});
+byId("refresh").addEventListener("click", refreshModel);
+addMessage("Bonjour ! Je peux consulter la version du modèle servi ou rechercher dans les documents du cours.");
+refreshModel();
+</script>
+
+<script>
+(async function loadMonitoringLinks() {
+  const container = document.getElementById("monitoring-links");
+  try {
+    const response = await fetch("/operations/links");
+    if (!response.ok) throw new Error("Chargement des liens impossible.");
+    const data = await response.json();
+    for (const tool of data.links) {
+      const url = new URL(tool.url);
+      if (!["http:", "https:"].includes(url.protocol)) continue;
+      const link = document.createElement("a");
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = tool.name;
+      link.title = tool.description;
+      link.style.cssText = "background:#20314b;color:#5eead4;padding:12px 18px;" +
+        "border-radius:10px;text-decoration:none;font-weight:600";
+      container.appendChild(link);
+    }
+  } catch (error) {
+    document.getElementById("monitoring-error").textContent = error.message;
+  }
+})();
+</script>
+
+</body>
+</html>
