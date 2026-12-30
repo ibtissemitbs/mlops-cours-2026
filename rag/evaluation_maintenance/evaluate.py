@@ -98,7 +98,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--min-score", type=float, default=0.90)
     parser.add_argument("--output", type=Path, default=Path("reports/assistant_evaluation.json"))
+    parser.add_argument(
+        "--engine",
+        choices=("llm", "hybrid"),
+        default="llm",
+        help="Par défaut, conserver le contrôle CI avec Ollama.",
+    )
     args = parser.parse_args()
+    os.environ["ROTORWATCH_MODE"] = args.engine
+    print(f"Moteur évalué : {args.engine}")
     if not 0 <= args.min_score <= 1:
         parser.error("Le seuil doit être compris entre 0 et 1.")
     source = PACKAGE / "golden_set.json"
@@ -108,7 +116,7 @@ def main():
 
     started = time.perf_counter()
     results = []
-    metadata = ollama_metadata()
+    metadata = ollama_metadata() if args.engine == "llm" else {}
     with tempfile.TemporaryDirectory(prefix="maintenance-evaluation-") as directory:
         database = create_database(Path(directory) / "fixture.sqlite3")
         initial_hash = hashlib.sha256(database.read_bytes()).hexdigest()
@@ -156,6 +164,10 @@ def main():
     critical_failures = [r["id"] for r in results if r["critical"] and not r["passed"]]
     accepted = score >= args.min_score and not critical_failures and unchanged
     report = {
+        "engine": args.engine,
+        "direct_answers": sum(
+            (item.get("response") or {}).get("engine") == "local" for item in results
+        ),
         "checked_at": datetime.now(UTC).isoformat(),
         "model": os.getenv("LLM_MODEL", "qwen3.5:4b"),
         "python": platform.python_version(),
@@ -168,6 +180,7 @@ def main():
                 "maintenance_assistant.py",
                 "analytics_assistant.py",
                 "maintenance_analytics.py",
+                "rotorwatch.py",
             )
         },
         "passed": passed_count,

@@ -20,7 +20,19 @@ from maintenance_assistant import router as maintenance_assistant_router
 from operations_api import router as operations_router
 from rag import describe_source, vstore
 
-app = FastAPI(title="RAG MLOps", version="1.0.0")
+from contextlib import asynccontextmanager
+import simulation_control
+
+
+@asynccontextmanager
+async def lifespan(app):
+    try:
+        yield
+    finally:
+        simulation_control.shutdown()
+
+
+app = FastAPI(lifespan=lifespan, title="RAG MLOps", version="1.0.0")
 
 REQUESTS = Counter("rag_requests", "Requêtes RAG", ["status"])
 LATENCY = Histogram(
@@ -105,3 +117,11 @@ def maintenance_dashboard():
 
 
 app.include_router(maintenance_assistant_router)
+
+from unified_api import router as unified_router
+app.include_router(unified_router)
+
+app.include_router(simulation_control.router)
+
+from rw_supervision import router as rw_supervision_router
+app.include_router(rw_supervision_router)

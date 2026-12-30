@@ -96,7 +96,10 @@ class Contracts(unittest.TestCase):
             kind="query",
             sql="SELECT AVG(torque_nm) AS couple FROM readings WHERE machine_id='M001'",
         )
-        with patch("analytics_assistant.create_plan", return_value=plan):
+        with (
+            patch.dict(os.environ, {"ROTORWATCH_MODE": "llm"}),
+            patch("analytics_assistant.create_plan", return_value=plan),
+        ):
             result = ask_maintenance(Question(question="Couple moyen de M001 ?"))
         self.assertEqual(result["evidence"]["rows"], [{"couple": 50.0}])
         self.assertIn("50", result["answer"])
@@ -106,7 +109,10 @@ class Contracts(unittest.TestCase):
             kind="query",
             sql="SELECT MAX(process_k) AS temperature FROM readings WHERE machine_id='M777'",
         )
-        with patch("analytics_assistant.create_plan", return_value=plan):
+        with (
+            patch.dict(os.environ, {"ROTORWATCH_MODE": "llm"}),
+            patch("analytics_assistant.create_plan", return_value=plan),
+        ):
             result = ask_maintenance(Question(question="Température maximale de M777 ?"))
         self.assertIn("non disponible", result["answer"])
 
@@ -170,7 +176,10 @@ class Contracts(unittest.TestCase):
         plan = AnalysisPlan(
             kind="query", sql="SELECT state FROM latest_readings WHERE machine_id='M003'"
         )
-        with patch("analytics_assistant.create_plan", return_value=plan):
+        with (
+            patch.dict(os.environ, {"ROTORWATCH_MODE": "llm"}),
+            patch("analytics_assistant.create_plan", return_value=plan),
+        ):
             result = ask_maintenance(Question(question="Dans quel état se trouve M003 ?"))
         self.assertIn("en maintenance", result["answer"])
         self.assertEqual(result["evidence"]["rows"], [{"state": "maintenance"}])
@@ -192,6 +201,7 @@ class Contracts(unittest.TestCase):
 
     def test_timeout_is_identified(self):
         with (
+            patch.dict(os.environ, {"ROTORWATCH_MODE": "llm"}),
             patch("analytics_assistant.urlopen", side_effect=TimeoutError),
             self.assertRaises(HTTPException) as error,
         ):

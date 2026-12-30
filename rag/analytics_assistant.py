@@ -5,14 +5,16 @@ import os
 import re
 import sqlite3
 import time
+from functools import lru_cache
 from typing import Literal
 from urllib.request import Request, urlopen
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from guardrails import normalize
+from guardrails import check_injection, normalize
 from maintenance_analytics import query_data
+from verified_maintenance import PROMPT, Tool, checked_local, checked_tool
 
 
 class AnalysisPlan(BaseModel):
@@ -164,11 +166,34 @@ Pour compter des événements, utilise incidents avec les valeurs de event_type.
 """
 
 
+# Le mode d'évaluation LLM conserve le prompt de référence pour comparer les versions.
+COMPACT = PROMPT
+
+
+def hybrid():
+    return os.getenv("ROTORWATCH_MODE", "hybrid") != "llm"
+
+
 def create_plan(question, selected_machine=None):
+    # Seuls les plans sont réutilisés. Les mesures sont relues après chaque demande.
+    key = question.casefold().strip() if hybrid() else question
+    if hybrid():
+        key = re.sub(r"\bm[ -]?([0-9]{1,3})\b", lambda m: f"M{int(m[1]):03d}", key)
+    planner = _cached_plan if hybrid() else _plan
+    return planner(
+        key,
+        selected_machine,
+        hybrid(),
+        os.getenv("LLM_MODEL", "qwen3.5:4b"),
+        os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/"),
+    )
+
+
+def _plan(question, selected_machine, compact, model, base_url):
     payload = {
-        "model": os.getenv("LLM_MODEL", "qwen3.5:4b"),
+        "model": model,
         "messages": [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": COMPACT if compact else SYSTEM},
             {
                 "role": "user",
                 "content": json.dumps(
@@ -179,10 +204,13 @@ def create_plan(question, selected_machine=None):
         ],
         "stream": False,
         "think": False,
-        "format": AnalysisPlan.model_json_schema(),
-        "options": {"temperature": 0, "num_predict": 700},
+        "format": (Tool if compact else AnalysisPlan).model_json_schema(),
+        "options": {"temperature": 0, "num_predict": 320 if compact else 700},
     }
-    base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+    timeout = 45 if compact else 120
+    if compact:
+        payload["keep_alive"] = "10m"
+        payload["options"].update(seed=42, num_predict=100)
     request = Request(
         f"{base_url}/api/chat",
         data=json.dumps(payload).encode(),
@@ -190,21 +218,24 @@ def create_plan(question, selected_machine=None):
         method="POST",
     )
     try:
-        with urlopen(request, timeout=120) as response:
+        with urlopen(request, timeout=timeout) as response:
             result = json.load(response)
         if not isinstance(result, dict):
             raise ValueError("Réponse de planification invalide.")
         if result.get("done_reason") == "length":
             raise HTTPException(502, "Demande trop longue à traiter. Précisez un seul indicateur.")
-        return AnalysisPlan.model_validate_json(result["message"]["content"])
+        return (Tool if compact else AnalysisPlan).model_validate_json(result["message"]["content"])
     except TimeoutError as exc:
         raise HTTPException(
-            504, "Le modèle n'a pas répondu en 120 secondes. Le résumé du parc reste accessible."
+            504, f"Le modèle n’a pas répondu en {timeout} secondes. Essayez une mesure ou un état."
         ) from exc
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise HTTPException(
             503, "L'assistant n'a pas pu interpréter la question. Réessayez."
         ) from exc
+
+
+_cached_plan = lru_cache(maxsize=48)(_plan)
 
 
 def display_field(key, value):
@@ -217,13 +248,40 @@ def display_field(key, value):
         "process_k": "Température du processus (K)",
         "air_k": "Température de l’air (K)",
         "torque_nm": "Couple (Nm)",
+        "threshold": "Seuil (0 à 1)",
+        "machine_type": "Type",
+        "evenements": "Événements",
+        "predictions": "Prédictions",
+        "mesures": "Mesures",
+        "machines": "Machines",
         "rpm": "Vitesse de rotation (tr/min)",
         "wear_min": "Usure de l’outil (min)",
         "probability": "Score de risque (0 à 1)",
         "count(distinct machine_id)": "Nombre de machines",
         "count(*)": "Nombre",
     }
-    name = key.lower()
+    labels.update(
+        {
+            "pannes": "Pannes simulées",
+            "total_pannes": "Pannes simulées",
+            "total_failures": "Pannes simulées",
+            "total_incidents": "Événements enregistrés",
+            "unique_machines": "Machines distinctes",
+            "distinct_machines": "Machines distinctes",
+            "event_type": "Type d’événement",
+        }
+    )
+    name = key.lower().strip().replace(" ", "_")
+    if isinstance(value, str):
+        value = {
+            "simulated_failed": "panne simulée",
+            "simulated_maintenance": "passage en maintenance",
+            "simulated_running": "remise en service",
+        }.get(value, value)
+    if name.endswith("_celsius"):
+        name = name.removesuffix("_celsius")
+        name = re.sub(r"^(avg|max|min)_(.+)$", r"\1(\2)", name)
+        labels = {k: v.replace("(K)", "(°C)") for k, v in labels.items()}
     match = re.fullmatch(r"(avg|max|min)\((\w+)\)", name)
     if match:
         op, field = match.groups()
@@ -231,6 +289,7 @@ def display_field(key, value):
         label = f"{stat} · {labels.get(field, field)}"
     else:
         label = labels.get(name, key.replace("_", " "))
+    label = re.sub(r"\bincidents?\b", "événements", label, flags=re.I)
     if value in ("running", "failed", "maintenance"):
         value = {
             "running": "en fonctionnement",
@@ -239,6 +298,8 @@ def display_field(key, value):
         }[value]
     if value is None:
         value = "non disponible"
+    elif isinstance(value, (int, float)) and ("probability" in name or "threshold" in name):
+        value = f"{value:.4g} ({100 * value:.2f} %)".replace(".", ",")
     elif isinstance(value, float):
         value = f"{value:.4f}".rstrip("0").rstrip(".").replace(".", ",")
     return f"{label} : {value}"
@@ -265,6 +326,14 @@ def format_result(result):
 
 def answer_question(question, selected_machine=None):
     started = time.perf_counter()
+    if hybrid():
+        direct = checked_local(question, selected_machine)
+        if direct is not None:
+            return {
+                "engine": "local",
+                **direct,
+                "latency_s": round(time.perf_counter() - started, 3),
+            }
     # Aucun compteur électrique n'est disponible dans le schéma de la plateforme.
     q = normalize(question)
     if re.search(r"\b(?:consommations?|conso|kwh|kilowattheures?)\b", q):
@@ -279,12 +348,49 @@ def answer_question(question, selected_machine=None):
             "mode": "unsupported" if explicit else "clarification",
             "blocked": False,
         }
-    plan = create_plan(question, selected_machine)
+    if check_injection(question)[0]:
+        return {"mode": "unsupported", "blocked": True, "answer": "Demande non autorisée."}
+    try:
+        plan = create_plan(question, selected_machine)
+    except HTTPException as error:
+        if not hybrid():
+            raise
+        return {
+            "mode": "unavailable",
+            "blocked": False,
+            "engine": "ollama",
+            "answer": f"{error.detail} Je peux aussi répondre directement à « Bilan du parc », "
+            "« Taux de panne sur la session » ou « Couple moyen de M1 ».",
+        }
+
+    if hybrid():
+        try:
+            verified = checked_tool(plan, question, selected_machine)
+        except (sqlite3.DatabaseError, ValueError, OSError, HTTPException):
+            verified = {
+                "mode": "unavailable",
+                "blocked": False,
+                "answer": "Je ne peux pas vérifier ce calcul avec les données disponibles.",
+            }
+        return {
+            **verified,
+            "engine": "ollama_tool",
+            "latency_s": round(time.perf_counter() - started, 3),
+        }
 
     if plan.kind == "knowledge":
-        from business_rag import answer_knowledge
+        try:
+            from business_rag import answer_knowledge
 
-        return answer_knowledge(question)
+            return answer_knowledge(question.casefold() if hybrid() else question)
+        except (HTTPException, ImportError):
+            if not hybrid():
+                raise
+            return {
+                "mode": "unavailable",
+                "blocked": False,
+                "answer": "Documentation métier indisponible. Les mesures restent consultables.",
+            }
 
     if plan.kind == "greeting":
         return {
@@ -298,7 +404,7 @@ def answer_question(question, selected_machine=None):
 
     if plan.kind == "clarification":
         answer = "Pouvez-vous préciser l’indicateur, la machine ou la période ?"
-        if re.search(r"\btaux\b", q) and re.search(r"panne|defaillance", q):
+        if not hybrid() and re.search(r"\btaux\b", q) and re.search(r"panne|defaillance", q):
             answer = (
                 "Voulez-vous la part des machines en panne au dernier relevé "
                 "ou la part ayant connu au moins une panne pendant la session ?"
@@ -317,11 +423,24 @@ def answer_question(question, selected_machine=None):
         }
 
     if not plan.sql:
+        if hybrid():
+            return {
+                "mode": "clarification",
+                "blocked": False,
+                "answer": "Précisez la mesure et la période, par exemple « Vitesse maximale de M3 hier ».",
+            }
         raise HTTPException(502, "La consultation proposée est incomplète.")
 
     try:
         result = query_data(plan.sql)
     except (sqlite3.DatabaseError, ValueError) as exc:
+        if hybrid():
+            _cached_plan.cache_clear()
+            return {
+                "mode": "clarification",
+                "blocked": False,
+                "answer": "Calcul non validé. Pouvez-vous préciser une mesure et une période ?",
+            }
         raise HTTPException(
             422,
             "La consultation proposée n'a pas pu être validée ou exécutée. "

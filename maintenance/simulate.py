@@ -1,6 +1,8 @@
 """Simule un parc de machines et enregistre les prédictions réelles de l'API."""
 
 import argparse
+import fcntl
+import threading
 import csv
 import hashlib
 import json
@@ -80,11 +82,13 @@ def record_event(connection, run_id, machine_id, event_type, details):
     )
 
 
-def generate(base, index, step, rng):
+def generate(base, index, step, rng, all_drift=False):
     """Cycle pédagogique de 60 pas ; les pannes sont imposées, pas prédites."""
     features = dict(base)
-    phase = step % 60
-    degrading = index >= 8
+    # Two machines per group of ten, staggered by six samples per group.
+    delay = (index // 10) * 6
+    phase = max(0, step-delay) % 60
+    degrading = index % 10 >= 8 and step >= delay
     state = "running"
     scenario = "stable"
 
@@ -119,6 +123,17 @@ def generate(base, index, step, rng):
             scenario = "maintenance_reset"
             features = dict(base)
 
+    if all_drift and index % 10 < 8:
+        # Same reference and plateau as the existing check. No forced failure here.
+        phase = step % 60
+        start = 11 + index % 7
+        progress = max(0, min(1, (phase-start)/(35-start), (59-phase)/12))
+        scenario = "reference" if phase < 12 else ("progressive_drift" if phase < 48 else "recovery")
+        offsets = [("Air temperature [K]", 2.5), ("Process temperature [K]", 2.5),
+                   ("Torque [Nm]", 12)]
+        for j,(name,amplitude) in enumerate(offsets):
+            if (index+j)%4 != 0:
+                features[name] = round(features[name]+amplitude*progress,2)
     return features, scenario, state
 
 
@@ -154,19 +169,33 @@ def score(instances):
     return result
 
 
-def main():
+def acquire():
+    DATABASE.parent.mkdir(parents=True, exist_ok=True)
+    handle = DATABASE.with_suffix(".sim.lock").open("a")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise
+    return handle
+
+
+def main(argv=None, stop=None, ready=None):
+    stop = stop or threading.Event()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--steps", type=int, default=0, help="0 = continu")
     parser.add_argument("--interval", type=float, default=5)
     parser.add_argument("--seed", type=int, default=42)
-    args = parser.parse_args()
+    parser.add_argument("--machines", type=int, choices=(10, 20, 50), default=10)
+    parser.add_argument("--all-drift", action="store_true")
+    args = parser.parse_args(argv)
     if args.steps < 0 or not math.isfinite(args.interval) or args.interval <= 0:
         parser.error("steps doit être positif ou nul ; interval doit être positif.")
 
     rng = random.Random(args.seed)
     with SOURCE.open(encoding="utf-8", newline="") as file:
         rows = [row for row in csv.DictReader(file) if row["Machine failure"] == "0"]
-    selected = rng.sample(rows, 10)
+    selected = rng.sample(rows, args.machines)
     bases = [
         {**{name: float(row[name]) for name in NUMERIC}, "Type": row["Type"]} for row in selected
     ]
@@ -195,7 +224,7 @@ def main():
             run_id,
             None,
             "simulation_started",
-            "10 machines fictives ; scénarios pédagogiques accélérés.",
+            f"{args.machines} machines fictives ; scénarios pédagogiques accélérés. Dérive générale = {args.all_drift}",
         )
 
     print(f"Simulation : {run_id}", flush=True)
@@ -207,6 +236,9 @@ def main():
 
     try:
         while args.steps == 0 or step < args.steps:
+            if stop.is_set():
+                final_status = "stopped"
+                break
             started = time.monotonic()
             measured_at = now()
             records = []
@@ -215,7 +247,7 @@ def main():
             with connection:
                 for index, base in enumerate(bases):
                     machine_id = f"M{index + 1:03d}"
-                    features, scenario, state = generate(base, index, step, rng)
+                    features, scenario, state = generate(base, index, step, rng, args.all_drift)
                     measurement_id = str(uuid.uuid4())
                     connection.execute(
                         "INSERT INTO measurements VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -242,6 +274,8 @@ def main():
                         active.append(features)
                         records.append((measurement_id, machine_id))
 
+            if step == 0 and ready:
+                ready()
             if active:
                 try:
                     result = score(active)
@@ -274,7 +308,7 @@ def main():
                             )
                     alerts = sum(p["prediction"] for p in result["predictions"])
                     print(
-                        f"Cycle {step + 1} : 10 mesures | {len(active)} prédictions "
+                        f"Cycle {step + 1} : {args.machines} mesures | {len(active)} prédictions "
                         f"| {alerts} au-dessus du seuil "
                         f"| modèle {result['model_version']}",
                         flush=True,
@@ -282,7 +316,7 @@ def main():
 
             step += 1
             if args.steps == 0 or step < args.steps:
-                time.sleep(max(0, args.interval - (time.monotonic() - started)))
+                stop.wait(max(0, args.interval - (time.monotonic() - started)))
     except KeyboardInterrupt:
         final_status = "stopped"
         print("\nArrêt demandé.", flush=True)
@@ -300,4 +334,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with acquire():
+        main()

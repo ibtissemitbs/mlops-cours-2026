@@ -94,12 +94,12 @@ def overview():
 
 
 @router.get("/machines/{machine_id}/history")
-def history(machine_id: str, limit: int = Query(default=120, ge=1, le=1000)):
+def history(machine_id: str, limit: int = Query(default=120, ge=1, le=1000), drift: bool = False):
     with closing(open_database()) as connection:
         run = latest_run(connection)
         rows = connection.execute(
             """
-            SELECT m.machine_id, m.measured_at, m.scenario,
+            SELECT COUNT(*) OVER () AS n_rows, m.machine_id, m.measured_at, m.scenario,
                    m.simulated_state, m.features_json,
                    p.model_version, p.probability, p.prediction,
                    p.threshold, p.scored_at
@@ -113,11 +113,48 @@ def history(machine_id: str, limit: int = Query(default=120, ge=1, le=1000)):
         ).fetchall()
     if not rows:
         raise HTTPException(404, "Machine absente de cette simulation.")
+    from rw_windows import windows
+    readings = [measurement(row, max(30, 3 * run["interval_seconds"])) for row in reversed(rows)]
+    for row in readings:
+        row.pop("n_rows",None)
     return {
         "data_origin": "simulation",
+        "windows": windows(readings,rows[0]["n_rows"],machine_id) if drift else [],
         "run_id": run["run_id"],
         "machine_id": machine_id,
-        "measurements": [
-            measurement(row, max(30, 3 * run["interval_seconds"])) for row in reversed(rows)
-        ],
+        "measurements": readings,
     }
+
+
+@router.get("/fleet-drift")
+def fleet_drift():
+    """Last full comparison per machine, keeping its cycle number."""
+    from rw_windows import delay, get_stats
+    import subprocess
+    payloads, machines = {}, []
+    with closing(open_database()) as db:
+        db.execute("BEGIN")
+        run=latest_run(db)
+        rid=run["run_id"]
+        counts=db.execute("SELECT machine_id,COUNT(*) FROM measurements WHERE run_id=? GROUP BY machine_id ORDER BY machine_id",(rid,))
+        for mid,total in counts:
+            elapsed=total-delay(mid)
+            number=(elapsed-48)//60+1
+            item=dict(id=mid, cycle=max(0,number), wait=max(0,48-elapsed), previous=number>0 and elapsed>number*60)
+            machines.append(item)
+            if number<1:
+                continue
+            skip=elapsed-((number-1)*60+48)
+            rows=db.execute("""SELECT features_json FROM measurements WHERE run_id=? AND machine_id=?
+                       ORDER BY measured_at DESC LIMIT 48 OFFSET ?""",(rid,mid,skip)).fetchall()[::-1]
+            if len(rows)==48:
+                payloads[mid]=[json.loads(r[0]) for r in rows[:12]+rows[36:48]]
+    try:
+        stats=get_stats(payloads)
+    except (OSError,ValueError,subprocess.SubprocessError):
+        stats={}
+    for item in machines:
+        result=stats.get(item["id"])
+        if result:
+            item["alerts"]=[r["column"] for r in result["results"] if r["demo_alert"]]
+    return {"run_id":rid,"machines":machines}

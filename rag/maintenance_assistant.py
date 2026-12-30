@@ -7,7 +7,7 @@ from typing import Literal
 from urllib.request import Request, urlopen
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 router = APIRouter(prefix="/maintenance", tags=["Assistant métier"])
 
@@ -15,6 +15,15 @@ router = APIRouter(prefix="/maintenance", tags=["Assistant métier"])
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     selected_machine: str | None = Field(default=None, pattern=r"^M\d{3}$")
+
+    @field_validator("selected_machine", mode="before")
+    @classmethod
+    def normalize_id(cls, value):
+        if isinstance(value, str):
+            match = re.fullmatch(r"m[ -]?([0-9]{1,3})", value.strip(), re.I)
+            if match:
+                return f"M{int(match[1]):03d}"
+        return value
 
 
 class Plan(BaseModel):
